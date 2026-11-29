@@ -601,11 +601,31 @@ button,[onclick],label,.mode-btn,.archive-btn,.crew-card,.dlc-btn,.upload-box,.r
       <div class="version-header" onclick="toggleVersion()">
         <div class="version-header-left">
           <span class="version-title">&#128221; バージョン履歴</span>
-          <span class="version-current">v4.56</span>
+          <span class="version-current">v4.58</span>
         </div>
         <span class="version-arrow" id="versionArrow">&#9660;</span>
       </div>
       <div class="version-body" id="versionBody">
+        <div class="version-item">
+          <div class="version-item-header">
+            <span class="ver-num">v4.58</span>
+            <span class="ver-date">2026/11/29</span>
+            <span class="ver-tag fix">Fix</span>
+          </div>
+          <ul class="ver-changes">
+            <li>領収書添付モードで「バウチャーに貼り付け」「ページ結合」のどちらかを選ぶと、自動で署名済み一覧に保存されるように（保存ボタンを押し忘れても大丈夫。元のPDFは自動でゴミ箱へ）</li>
+          </ul>
+        </div>
+        <div class="version-item">
+          <div class="version-item-header">
+            <span class="ver-num">v4.57</span>
+            <span class="ver-date">2026/11/26</span>
+            <span class="ver-tag new">New</span>
+          </div>
+          <ul class="ver-changes">
+            <li>署名済み一覧から領収書を添付して保存したとき、元の（領収書添付前の）PDFを確認なしで自動的にゴミ箱へ移動するように（貼り付け・ページ結合どちらも。ダブり防止）</li>
+          </ul>
+        </div>
         <div class="version-item">
           <div class="version-item-header">
             <span class="ver-num">v4.56</span>
@@ -2166,7 +2186,7 @@ function showReceiptAttach(){
 }
 
 /* ── 署名済み一覧から直接「領収書添付」を開始 ── */
-let _raSourceArchiveId = null; // 元になった署名済み一覧のID（保存後の削除確認に使用）
+let _raSourceArchiveId = null; // 元になった署名済み一覧のID（保存後に自動でゴミ箱へ移動）
 
 async function attachReceiptFromArchive(id){
   try{
@@ -2365,6 +2385,8 @@ function _raFinish(out, raFilename){
   txt.textContent='ダウンロード完了 ✓';
   btn.className='ra-dl-btn ready';
   setTimeout(()=>{ txt.textContent='領収書を添付してダウンロード'; },3000);
+  // 「貼り付け」「ページ結合」のどちらを選んでも、そのまま署名済み一覧に自動保存する
+  saveReceiptAttachToArchive();
 }
 
 /* ── RAモード：埋め込み（既存ロジック） ── */
@@ -6239,11 +6261,10 @@ async function saveReceiptAttachToArchive(){
     if(newId && _raSourceArchiveId){
       const srcId = _raSourceArchiveId;
       _raSourceArchiveId = null;
-      if(confirm('元の署名済みPDF（領収書添付前）は不要であれば削除できます。\n\n削除しますか？\n（「キャンセル」を選ぶと両方残ります）')){
-        try{
-          await trashArchiveIds([srcId]);
-        }catch(delErr){ console.warn('元PDF削除エラー:', delErr); }
-      }
+      // 確認なしで、元の（領収書添付前の）PDFをゴミ箱へ移動する
+      try{
+        await trashArchiveIds([srcId]);
+      }catch(delErr){ console.warn('元PDF削除エラー:', delErr); }
     }
   }catch(e){
     btn.disabled = false;
