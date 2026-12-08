@@ -601,11 +601,31 @@ button,[onclick],label,.mode-btn,.archive-btn,.crew-card,.dlc-btn,.upload-box,.r
       <div class="version-header" onclick="toggleVersion()">
         <div class="version-header-left">
           <span class="version-title">&#128221; バージョン履歴</span>
-          <span class="version-current">v4.59</span>
+          <span class="version-current">v4.61</span>
         </div>
         <span class="version-arrow" id="versionArrow">&#9660;</span>
       </div>
       <div class="version-body" id="versionBody">
+        <div class="version-item">
+          <div class="version-item-header">
+            <span class="ver-num">v4.61</span>
+            <span class="ver-date">2026/12/08</span>
+            <span class="ver-tag fix">Fix</span>
+          </div>
+          <ul class="ver-changes">
+            <li>PDFの領収書（スキャンPDFなど）を貼り付け・ページ結合したときに、横向き・逆向きで入ってしまう問題を修正（PDFが持つ「ページの回転」情報を反映するように）</li>
+          </ul>
+        </div>
+        <div class="version-item">
+          <div class="version-item-header">
+            <span class="ver-num">v4.60</span>
+            <span class="ver-date">2026/12/07</span>
+            <span class="ver-tag new">New</span>
+          </div>
+          <ul class="ver-changes">
+            <li>「1つに結合」で、Vessel Manager / VM のバウチャーは、領収書（領収書添付）以外とは結合できないように（該当する場合は理由を表示して結合を中止）</li>
+          </ul>
+        </div>
         <div class="version-item">
           <div class="version-item-header">
             <span class="ver-num">v4.59</span>
@@ -2444,15 +2464,14 @@ async function _doRaEmbed(){
       if(raReceiptBytes){
         // PDFの場合：ArrayBytesから直接埋め込む
         const receiptPdfDoc=await PDFLib.PDFDocument.load(raReceiptBytes);
-        const [embPage]=await doc.embedPages([receiptPdfDoc.getPages()[0]]);
-        const embDims=embPage.size();
+        const _rp0=receiptPdfDoc.getPages()[0];
+        const [embPage]=await doc.embedPages([_rp0]);
+        const _rot0=_srcRot(_rp0);
+        const embDims=_dispSize(embPage,_rot0);
         const sc=Math.min(spaceW/embDims.width, spaceH/embDims.height, 1.0);
         const dw=embDims.width*sc, dh=embDims.height*sc;
         const ox=(spaceW-dw)/2, oy=(spaceH-dh)/2;
-        page.drawPage(embPage,{
-          x: spaceLeft+ox, y: spaceBottom+oy,
-          width: dw, height: dh
-        });
+        _drawEmbUpright(page, embPage, _rot0, spaceLeft+ox, spaceBottom+oy, dw, dh);
       } else if(raReceiptDataURL){
         // 画像（JPG/PNG）の場合
         const imgB64=raReceiptDataURL.split(',')[1];
@@ -2564,15 +2583,15 @@ async function _doRaMerge(){
       const receiptDoc = await PDFLib.PDFDocument.load(raReceiptBytes);
       const pageCount = receiptDoc.getPageCount();
       for(let i=0;i<pageCount;i++){
-        const embPages = await mergedDoc.embedPages([receiptDoc.getPages()[i]]);
+        const _srcP = receiptDoc.getPages()[i];
+        const embPages = await mergedDoc.embedPages([_srcP]);
         const embPage = embPages[0];
-        const srcSize = embPage.size();
+        const _rot = _srcRot(_srcP);
+        const srcSize = _dispSize(embPage, _rot);
         const sc = Math.min((A4W-margin*2)/srcSize.width, (A4H-margin*2)/srcSize.height);
         const drawW = srcSize.width*sc, drawH = srcSize.height*sc;
         const newPage = mergedDoc.addPage([A4W, A4H]);
-        newPage.drawPage(embPage, {
-          x:(A4W-drawW)/2, y:(A4H-drawH)/2, width:drawW, height:drawH
-        });
+        _drawEmbUpright(newPage, embPage, _rot, (A4W-drawW)/2, (A4H-drawH)/2, drawW, drawH);
       }
     } else if(raReceiptDataURL){
       // 画像領収書：A4ページに拡大して配置
@@ -3102,15 +3121,15 @@ async function _doDownloadMerge(){
         const receiptDoc = await PDFLib.PDFDocument.load(receiptPdfBytes);
         const pageCount = receiptDoc.getPageCount();
         for(let i=0;i<pageCount;i++){
-          const embPages = await mergedDoc.embedPages([receiptDoc.getPages()[i]]);
+          const _srcP = receiptDoc.getPages()[i];
+          const embPages = await mergedDoc.embedPages([_srcP]);
           const embPage = embPages[0];
-          const srcSize = embPage.size();
+          const _rot = _srcRot(_srcP);
+          const srcSize = _dispSize(embPage, _rot);
           const sc = Math.min((A4W2-margin2*2)/srcSize.width, (A4H2-margin2*2)/srcSize.height);
           const drawW = srcSize.width*sc, drawH = srcSize.height*sc;
           const newPage = mergedDoc.addPage([A4W2, A4H2]);
-          newPage.drawPage(embPage, {
-            x:(A4W2-drawW)/2, y:(A4H2-drawH)/2, width:drawW, height:drawH
-          });
+          _drawEmbUpright(newPage, embPage, _rot, (A4W2-drawW)/2, (A4H2-drawH)/2, drawW, drawH);
         }
       } else {
         // 画像領収書 → A4ページを作成して拡大配置
@@ -3518,6 +3537,20 @@ function _recCat(r){
 // ランク（D-CDTなど）の区分キー：'D-CDT_embark' / 'D-CDT_disembark' / 'D-CDT'
 function _rankCatKey(rank, base){ return base === 'embark' ? rank+'_embark' : base === 'disembark' ? rank+'_disembark' : rank; }
 // 1件が属する区分の一覧（VM・ランク該当がなければ 乗船/下船/他 の1つ。ランク該当は専用の区分にも入る）
+/* ── 領収書PDFの向き対策 ──
+   スキャンPDF（Adobe Scanなど）は「ページの回転(/Rotate)」で向きを持っていることがある。
+   pdf-libのembedPagesはこの回転を無視するため、そのまま貼ると横向き・逆向きになる。
+   → 回転を読み取って、見た目どおり（正しい向き）で描画するための道具 */
+function _srcRot(srcPage){ try{ return (((srcPage.getRotation().angle % 360) + 360) % 360); }catch(e){ return 0; } }
+function _dispSize(emb, rot){ const d = emb.size(); return (rot === 90 || rot === 270) ? { width: d.height, height: d.width } : { width: d.width, height: d.height }; }
+// (x,y)から幅dw・高さdh（回転後の見た目サイズ）の枠に、正しい向きで描く
+function _drawEmbUpright(page, emb, rot, x, y, dw, dh){
+  if(rot === 90)       page.drawPage(emb, { x: x,      y: y + dh, width: dh, height: dw, rotate: PDFLib.degrees(-90) });
+  else if(rot === 180) page.drawPage(emb, { x: x + dw, y: y + dh, width: dw, height: dh, rotate: PDFLib.degrees(180) });
+  else if(rot === 270) page.drawPage(emb, { x: x + dw, y: y,      width: dh, height: dw, rotate: PDFLib.degrees(90) });
+  else                 page.drawPage(emb, { x: x,      y: y,      width: dw, height: dh });
+}
+
 function _recCats(r){
   const base = extractCategory(r.filename);
   const cats = [];
@@ -5583,9 +5616,11 @@ async function _embedReceiptOnPage(doc, pageIdx, pdfBytes, rc){
   if(spaceH <= 20) return false;
   if(rc.isPdf){
     const rdoc = await PDFLib.PDFDocument.load(rc.bytes);
-    const [emb] = await doc.embedPages([rdoc.getPages()[0]]);
-    const d = emb.size(); const sc = Math.min(spaceW/d.width, spaceH/d.height, 1);
-    page.drawPage(emb, { x: spaceLeft + (spaceW - d.width*sc)/2, y: spaceBottom + (spaceH - d.height*sc)/2, width: d.width*sc, height: d.height*sc });
+    const _sp = rdoc.getPages()[0];
+    const [emb] = await doc.embedPages([_sp]);
+    const _rot = _srcRot(_sp);
+    const d = _dispSize(emb, _rot); const sc = Math.min(spaceW/d.width, spaceH/d.height, 1);
+    _drawEmbUpright(page, emb, _rot, spaceLeft + (spaceW - d.width*sc)/2, spaceBottom + (spaceH - d.height*sc)/2, d.width*sc, d.height*sc);
   } else {
     const im = rc.png ? await doc.embedPng(rc.bytes) : await doc.embedJpg(rc.bytes);
     const d = im.scale(1); const sc = Math.min(spaceW/d.width, spaceH/d.height, 1);
@@ -5861,10 +5896,11 @@ function attachReceiptToMerged(id){
           const rdoc = await PDFLib.PDFDocument.load(rc.bytes);
           const rn = rdoc.getPageCount();
           for(let k=0;k<rn;k++){
-            const [emb] = await doc.embedPages([rdoc.getPages()[k]]); const d = emb.size();
+            const _sp = rdoc.getPages()[k];
+            const [emb] = await doc.embedPages([_sp]); const _rot = _srcRot(_sp); const d = _dispSize(emb, _rot);
             const sc = Math.min((A4W-mg*2)/d.width, (A4H-mg*2)/d.height);
             const np = doc.insertPage(target + 1 + k, [A4W, A4H]);
-            np.drawPage(emb, { x:(A4W-d.width*sc)/2, y:(A4H-d.height*sc)/2, width:d.width*sc, height:d.height*sc });
+            _drawEmbUpright(np, emb, _rot, (A4W-d.width*sc)/2, (A4H-d.height*sc)/2, d.width*sc, d.height*sc);
             addedPages++;
           }
         } else {
@@ -5958,6 +5994,20 @@ async function _voucherDateForMerge(bytes, rec){
   return null;
 }
 
+// PDF内に「Vessel Manager」の記載があるか（VM判定の isVM と合わせて、結合の可否判定に使う）
+async function _hasVesselManagerText(bytes){
+  try{
+    const doc = await pdfjsLib.getDocument({data:(bytes instanceof Uint8Array?bytes:new Uint8Array(bytes)).slice(), stopAtErrors:false}).promise;
+    const n = Math.min(doc.numPages, 20);
+    for(let i=1;i<=n;i++){
+      const pg = await doc.getPage(i);
+      const c = await pg.getTextContent();
+      if(/Vessel\s*Manager/i.test(c.items.map(it=>it.str).join(' '))) return true;
+    }
+  }catch(e){ console.warn('Vessel Manager判定失敗:', e); }
+  return false;
+}
+
 async function mergeAndDownloadSelected(){
   if(archiveSelectedIds.size === 0) return;
   const btn = document.querySelector('.archive-bulk-merge');
@@ -5984,6 +6034,27 @@ async function mergeAndDownloadSelected(){
       if(r) recordsToMerge.push(r);
     }
     recordsToMerge.sort((a,b) => (a.type==='receipt'?1:0) - (b.type==='receipt'?1:0));
+
+    // ── Vessel Manager / VM のバウチャーは、領収書（領収書添付）以外とは結合できない ──
+    if(recordsToMerge.length > 1){
+      const vmNames = [];
+      for(const r of recordsToMerge){
+        let isVm = !!r.isVM;
+        if(!isVm && r.pdfBase64){ isVm = await _hasVesselManagerText(base64ToUint8(r.pdfBase64)); }
+        if(isVm) vmNames.push(r);
+      }
+      const bad = [];
+      for(const v of vmNames){
+        for(const o of recordsToMerge){
+          if(o !== v && o.type !== 'receipt') bad.push(o.filename);
+        }
+      }
+      if(vmNames.length > 0 && bad.length > 0){
+        const vmList = vmNames.map(v => '・' + v.filename).join('\n');
+        _fxAlert('Vessel Manager / VM のバウチャーは、領収書（領収書添付）以外とは結合できません。\n\n【VMのファイル】\n' + vmList + '\n\nVMのバウチャーと、そのVMの領収書だけを選び直してください。');
+        return;
+      }
+    }
 
     for(const r of recordsToMerge){
       const id = r.id;
