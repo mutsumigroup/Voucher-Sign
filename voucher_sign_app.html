@@ -318,6 +318,8 @@ html,body{height:100%;background:var(--bg);font-family:-apple-system,BlinkMacSys
 .page-editor-thumb.dragover{border-color:#facc15;}
 .page-editor-mv{position:absolute;bottom:4px;width:32px;height:30px;border-radius:8px;border:none;background:rgba(15,23,42,.82);color:#fff;font-size:14px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;}
 .page-editor-mv.l{left:4px;} .page-editor-mv.r{right:4px;}
+.page-editor-mv.c{left:50%;margin-left:-16px;background:rgba(2,132,199,.9);}
+.page-editor-thumb-rot{position:absolute;top:4px;left:34px;background:#0284c7;color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:6px;}
 .page-editor-mv:disabled{opacity:.3;cursor:default;}
 #pageEditorFooter{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:#1e1b4b;flex-shrink:0;}
 #pageEditorFooterText{color:#cbd5e1;font-size:12px;flex:1;}
@@ -601,11 +603,21 @@ button,[onclick],label,.mode-btn,.archive-btn,.crew-card,.dlc-btn,.upload-box,.r
       <div class="version-header" onclick="toggleVersion()">
         <div class="version-header-left">
           <span class="version-title">&#128221; バージョン履歴</span>
-          <span class="version-current">v4.61</span>
+          <span class="version-current">v4.62</span>
         </div>
         <span class="version-arrow" id="versionArrow">&#9660;</span>
       </div>
       <div class="version-body" id="versionBody">
+        <div class="version-item">
+          <div class="version-item-header">
+            <span class="ver-num">v4.62</span>
+            <span class="ver-date">2026/12/08</span>
+            <span class="ver-tag new">New</span>
+          </div>
+          <ul class="ver-changes">
+            <li>ページ編集に「ページの回転」を追加：各ページの下中央の「⟳」を押すたびに90°ずつ回転（向きが違うページを直せる）。保存時にそのページの向きとして反映。署名済み一覧・結合ファイル共通</li>
+          </ul>
+        </div>
         <div class="version-item">
           <div class="version-item-header">
             <span class="ver-num">v4.61</span>
@@ -5271,7 +5283,9 @@ function _peUpdateFooter(){
   const added = kept.filter(it => it.src==='add').length;
   let ordChanged = false, last = -1;
   for(const it of kept){ if(it.seq < last){ ordChanged = true; break; } last = it.seq; }
+  const rotCount = kept.filter(it => it.rot).length;
   const parts = [];
+  if(rotCount) parts.push(`回転${rotCount}`);
   if(delOrig) parts.push(`削除${delOrig}`);
   if(added) parts.push(`追加${added}`);
   if(ordChanged) parts.push('順番変更');
@@ -5284,11 +5298,32 @@ function _peUpdateFooter(){
   saveBtn.textContent = '変更を保存';
   if(parts.length === 0){
     saveBtn.disabled = true;
-    footerText.textContent = 'タップ＝削除する／戻す、◀ ▶＝順番を移動、「＋ ページを追加」＝PDF・画像を追加';
+    footerText.textContent = 'タップ＝削除する／戻す、◀ ▶＝順番を移動、⟳＝90°回転、「＋ ページを追加」＝PDF・画像を追加';
   } else {
     saveBtn.disabled = false;
     footerText.textContent = `${parts.join('・')}（保存後は${kept.length}ページ）`;
   }
+}
+
+// 回転後のサムネイルを作る（元の絵 it.canvas はそのまま残し、表示用に回した複製を使う）
+function _peDisplayCanvas(it){
+  const rot = it.rot || 0;
+  if(!rot) return it.canvas;
+  const src = it.canvas, sw = src.width, sh = src.height;
+  const c = document.createElement('canvas');
+  const swap = rot === 90 || rot === 270;
+  c.width = swap ? sh : sw; c.height = swap ? sw : sh;
+  const g = c.getContext('2d');
+  g.translate(c.width/2, c.height/2);
+  g.rotate(rot * Math.PI / 180);
+  g.drawImage(src, -sw/2, -sh/2);
+  return c;
+}
+function _peRotate(uid){
+  const pe = _pageEditor; if(!pe) return;
+  const it = pe.items.find(x => x.uid === uid); if(!it) return;
+  it.rot = ((it.rot || 0) + 90) % 360;
+  _peRender();
 }
 
 function _peRender(){
@@ -5305,7 +5340,7 @@ function _peRender(){
     thumb.ondragover = ev => { ev.preventDefault(); thumb.classList.add('dragover'); };
     thumb.ondragleave = () => thumb.classList.remove('dragover');
     thumb.ondrop = ev => { ev.preventDefault(); thumb.classList.remove('dragover'); if(pe._drag !== undefined && pe._drag !== pos) _peMoveTo(pe._drag, pos); pe._drag = undefined; };
-    thumb.appendChild(it.canvas);
+    thumb.appendChild(_peDisplayCanvas(it));
     const label = document.createElement('div');
     label.className = 'page-editor-thumb-label';
     label.textContent = `${pos+1}` + (it.src==='add' ? '・追加' : '');
@@ -5317,6 +5352,8 @@ function _peRender(){
       b.onclick = ev => { ev.stopPropagation(); fn(); }; return b; };
     thumb.appendChild(mkBtn('◀', 'l', () => _peMoveTo(pos, pos-1), pos === 0));
     thumb.appendChild(mkBtn('▶', 'r', () => _peMoveTo(pos, pos+1), pos === pe.items.length-1));
+    thumb.appendChild(mkBtn('⟳', 'c', () => _peRotate(it.uid)));
+    if(it.rot){ const rl = document.createElement('div'); rl.className = 'page-editor-thumb-rot'; rl.textContent = '⟳' + it.rot + '°'; thumb.appendChild(rl); }
     body.appendChild(thumb);
   });
   _peUpdateFooter();
@@ -5439,8 +5476,10 @@ async function savePagesEditor(){
   const delItems = items.filter(it => it.src==='orig' && marked.has(it.uid));
   const addCount = kept.filter(it => it.src==='add').length;
   let ordChanged = false, last = -1; for(const it of kept){ if(it.seq < last){ ordChanged = true; break; } last = it.seq; }
-  if(delItems.length === 0 && addCount === 0 && !ordChanged) return;
+  const rotCount = kept.filter(it => it.rot).length;
+  if(delItems.length === 0 && addCount === 0 && !ordChanged && rotCount === 0) return;
   const msg = [];
+  if(rotCount) msg.push(`${rotCount}ページを回転`);
   if(delItems.length) msg.push(`${delItems.length}ページを削除（ホームの「ゴミ箱」に入り、あとから元に戻せます）`);
   if(addCount) msg.push(`${addCount}ページを追加`);
   if(ordChanged) msg.push('ページの順番を変更');
@@ -5456,15 +5495,18 @@ async function savePagesEditor(){
     for(const it of kept){
       if(it.src === 'orig'){
         const [p] = await newDoc.copyPages(srcDoc, [it.idx]); newDoc.addPage(p);
+        if(it.rot) p.setRotation(PDFLib.degrees(((p.getRotation().angle || 0) + it.rot) % 360));
       } else {
         const ex = extra[it.extra];
-        if(ex.kind === 'pdf'){ const [p] = await newDoc.copyPages(ex.doc, [it.idx]); newDoc.addPage(p); }
+        if(ex.kind === 'pdf'){ const [p] = await newDoc.copyPages(ex.doc, [it.idx]); newDoc.addPage(p);
+          if(it.rot) p.setRotation(PDFLib.degrees(((p.getRotation().angle || 0) + it.rot) % 360)); }
         else {
           const im = ex.png ? await newDoc.embedPng(ex.bytes) : await newDoc.embedJpg(ex.bytes);
           // A4に収まるよう縮小して中央に配置
           const W = 595.28, H = 841.89, k = Math.min(W / im.width, H / im.height, 1);
           const pg = newDoc.addPage([W, H]);
           pg.drawImage(im, { x:(W - im.width*k)/2, y:(H - im.height*k)/2, width: im.width*k, height: im.height*k });
+          if(it.rot) pg.setRotation(PDFLib.degrees(it.rot % 360));
         }
       }
     }
@@ -6389,7 +6431,7 @@ refreshPendingBanner();
   </div>
   <div id="pageEditorBody"></div>
   <div id="pageEditorFooter">
-    <div id="pageEditorFooterText">タップ＝削除する／戻す、◀ ▶＝順番を移動、「＋ ページを追加」＝PDF・画像を追加</div>
+    <div id="pageEditorFooterText">タップ＝削除する／戻す、◀ ▶＝順番を移動、⟳＝90°回転、「＋ ページを追加」＝PDF・画像を追加</div>
     <button id="pageEditorSaveBtn" onclick="savePagesEditor()" disabled>変更を保存</button>
   </div>
 </div>
