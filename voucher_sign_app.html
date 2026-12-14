@@ -352,6 +352,10 @@ html,body{height:100%;background:var(--bg);font-family:-apple-system,BlinkMacSys
 .archive-ship-summary-body{display:none;padding:0 14px 12px;}
 .archive-ship-summary-body.open{display:block;}
 .archive-ship-month-label{font-size:11px;font-weight:700;color:#94a3b8;letter-spacing:.5px;margin:8px 0 5px;}
+.ship-tabs{display:flex;gap:6px;margin:6px 0 8px;}
+.ship-tab{flex:1;text-align:center;padding:8px 6px;border-radius:10px;border:1.5px solid #e2e8f0;background:#f8fafc;color:#64748b;font-size:13px;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.ship-tab.active{background:#2563eb;border-color:#2563eb;color:#fff;}
+.ship-tab small{display:block;font-size:10.5px;font-weight:600;opacity:.85;margin-top:1px;}
 .archive-ship-chips{display:flex;flex-wrap:wrap;gap:6px;}
 .archive-ship-chip{display:inline-flex;align-items:center;gap:5px;background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:20px;padding:4px 10px;font-size:12px;font-weight:700;color:#1d4ed8;cursor:pointer;transition:background .15s;}
 .archive-ship-chip:active{background:#dbeafe;}
@@ -603,11 +607,21 @@ button,[onclick],label,.mode-btn,.archive-btn,.crew-card,.dlc-btn,.upload-box,.r
       <div class="version-header" onclick="toggleVersion()">
         <div class="version-header-left">
           <span class="version-title">&#128221; バージョン履歴</span>
-          <span class="version-current">v4.64</span>
+          <span class="version-current">v4.65</span>
         </div>
         <span class="version-arrow" id="versionArrow">&#9660;</span>
       </div>
       <div class="version-body" id="versionBody">
+        <div class="version-item">
+          <div class="version-item-header">
+            <span class="ver-num">v4.65</span>
+            <span class="ver-date">2026/12/15</span>
+            <span class="ver-tag new">New</span>
+          </div>
+          <ul class="ver-changes">
+            <li>船名別 件数を「今月／先月」のタブ表示に変更。最初は今月の分だけを表示し、先月を見たいときはタブを押して切り替える（各タブに合計件数を表示）</li>
+          </ul>
+        </div>
         <div class="version-item">
           <div class="version-item-header">
             <span class="ver-num">v4.64</span>
@@ -4818,6 +4832,8 @@ async function previewVcheckArchived(id){
   await previewArchiveItem(id);
 }
 
+let _shipTabMonth = null;   // 船名別 件数で選んでいる月（null＝今月）
+function setShipTab(monthKey){ _shipTabMonth = monthKey; renderArchive(); }
 async function renderArchive(){
   const list = document.getElementById('archiveList');
   list.innerHTML = '<div style="text-align:center;padding:20px;color:#94a3b8;font-size:13px;">読み込み中...</div>';
@@ -4861,9 +4877,16 @@ async function renderArchive(){
   const shipSummary = document.getElementById('archiveShipSummary');
   const shipBody = document.getElementById('archiveShipBody');
   shipSummary.style.display = 'block';  // 署名済み一覧・結合ファイルの両方で船名別フィルターを表示
-  const _noThisMonth = sortedMonthKeys.length === 0
-    ? `<div style="padding:10px 4px;font-size:12.5px;color:#94a3b8;">今月・先月の分はありません</div>` : '';
-  shipBody.innerHTML = _noThisMonth + sortedMonthKeys.map(monthKey => {
+  // ── 月のタブ：今月／先月（最初は今月。選んだ月の分だけを表示） ──
+  const _tabKeys = [_thisMonthKey(), _prevMonthKey()];
+  const _selTab = _tabKeys.includes(_shipTabMonth) ? _shipTabMonth : _tabKeys[0];
+  const _tabTotal = k => { const mm = byMonthShip.get(k); return mm ? [...mm.values()].reduce((a,c)=>a+_catTotal(c),0) : 0; };
+  const _tabLabel = (k, i) => `${i===0?'今月':'先月'}（${k.replace(/^\d+年/,'')}）`;
+  const _tabsHtml = `<div class="ship-tabs">` + _tabKeys.map((k,i) =>
+    `<div class="ship-tab${k===_selTab?' active':''}" onclick="setShipTab('${escHtml(k)}')">${_tabLabel(k,i)}<small>${_tabTotal(k)}件</small></div>`).join('') + `</div>`;
+  const _noThisMonth = !sortedMonthKeys.includes(_selTab)
+    ? `<div style="padding:10px 4px;font-size:12.5px;color:#94a3b8;">${_selTab.replace(/^\d+年/,'')}の分はありません</div>` : '';
+  shipBody.innerHTML = _tabsHtml + _noThisMonth + sortedMonthKeys.filter(k => k === _selTab).map(monthKey => {
     const shipMap = byMonthShip.get(monthKey);
     const sortedShips = [...shipMap.entries()].sort((a,b)=>{
       const ta = _catTotal(a[1]);
