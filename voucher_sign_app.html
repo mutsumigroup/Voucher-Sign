@@ -576,16 +576,26 @@ button,[onclick],label,.mode-btn,.archive-btn,.crew-card,.dlc-btn,.upload-box,.r
       <div class="version-header" onclick="toggleVersion()">
         <div class="version-header-left">
           <span class="version-title">&#128221; バージョン履歴</span>
-          <span class="version-current">v4.67</span>
+          <span class="version-current">v4.68</span>
         </div>
         <span class="version-arrow" id="versionArrow">&#9660;</span>
       </div>
       <div class="version-body" id="versionBody">
         <div class="version-item">
           <div class="version-item-header">
-            <span class="ver-num">v4.67</span>
+            <span class="ver-num">v4.68</span>
             <span class="ver-date">2026/12/15</span>
             <span class="ver-tag new">New</span>
+          </div>
+          <ul class="ver-changes">
+            <li>保留中のサイン：PDFのファイル名を省略せず全文表示（長い名前は折り返して表示）</li>
+          </ul>
+        </div>
+        <div class="version-item">
+          <div class="version-item-header">
+            <span class="ver-num">v4.67</span>
+            <span class="ver-date">2026/12/15</span>
+            <span class="ver-tag">更新</span>
           </div>
           <ul class="ver-changes">
             <li>サインの書き心地を改善：指の動きに素直に追従する描画に変更（カクつき・遅れを解消）、速く書くと細く・ゆっくりだと太い自然な線、常に高解像度で保存</li>
@@ -4339,7 +4349,7 @@ async function refreshPendingInSignArea(){
         <div style="background:#fffbeb;border:1.5px solid #f59e0b;border-radius:10px;padding:10px 12px;display:flex;align-items:center;gap:8px;" id="pending_item_${r.id}">
           <div style="font-size:18px;">⏳</div>
           <div style="flex:1;min-width:0;">
-            <div style="font-size:12px;font-weight:700;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(r.filename)}</div>
+            <div style="font-size:12px;font-weight:700;color:#1e293b;white-space:normal;word-break:break-all;overflow-wrap:anywhere;line-height:1.35;">${escHtml(r.filename)}</div>
             <div style="font-size:10px;color:#92400e;margin-top:1px;">登録: ${dateStr}</div>
           </div>
           <button style="padding:7px 12px;border-radius:8px;border:none;background:#2563eb;color:#fff;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;" onclick="loadPendingPdf('${r.id}')">✍️ サイン</button>
@@ -4376,7 +4386,7 @@ async function renderPendingList(){
       <div style="background:#fff;border:1.5px solid #f59e0b;border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:10px;" id="pending_item_${r.id}">
         <div style="font-size:22px;">⏳</div>
         <div style="flex:1;min-width:0;">
-          <div style="font-size:13px;font-weight:700;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(r.filename)}</div>
+          <div style="font-size:13px;font-weight:700;color:#1e293b;white-space:normal;word-break:break-all;overflow-wrap:anywhere;line-height:1.35;">${escHtml(r.filename)}</div>
           <div style="font-size:11px;color:#64748b;margin-top:2px;">登録日: ${dateStr}</div>
         </div>
         <button style="padding:8px 12px;border-radius:8px;border:none;background:#2563eb;color:#fff;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;" onclick="loadPendingPdf('${r.id}')">✍️ サイン</button>
