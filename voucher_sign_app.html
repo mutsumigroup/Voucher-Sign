@@ -107,6 +107,9 @@ html,body{height:100%;background:var(--bg);font-family:-apple-system,BlinkMacSys
 .sign-person-name{font-size:16px;font-weight:800;color:#93c5fd;}
 .sign-person-rank{font-size:13px;font-weight:600;color:#64748b;margin-top:1px;}
 .sign-tip{font-size:13px;font-weight:600;color:#475569;}
+.sign-rot-ctl{display:flex;gap:6px;flex-wrap:wrap;}
+.sign-rot-ctl button{background:#1e3a5f;color:#bfdbfe;border:1px solid #3b82f6;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;}
+.sign-rot-ctl button:active{opacity:.75;}
 .sign-canvas-area{flex:1;display:flex;flex-direction:column;padding:12px 14px 16px;gap:10px;min-height:0;}
 .canvas-inner{flex:1;min-height:150px;position:relative;border:2px dashed #3b82f6;border-radius:10px;background:#fff;overflow:hidden;touch-action:none;}
 .canvas-inner canvas{display:block;width:100%;height:100%;}
@@ -135,6 +138,10 @@ html,body{height:100%;background:var(--bg);font-family:-apple-system,BlinkMacSys
   transform: rotate(90deg);
   transform-origin: center center;
   flex-direction: row;
+}
+.sign-overlay.rotated.rev{ transform: rotate(-90deg); }
+@supports (height: 100dvh){
+  .sign-overlay.rotated{ width:100dvh; height:100dvw; top:calc((100dvh - 100dvw) / 2); left:calc((100dvw - 100dvh) / 2); }
 }
 .sign-overlay.rotated .sign-side-panel {
   width: 200px;
@@ -607,11 +614,22 @@ button,[onclick],label,.mode-btn,.archive-btn,.crew-card,.dlc-btn,.upload-box,.r
       <div class="version-header" onclick="toggleVersion()">
         <div class="version-header-left">
           <span class="version-title">&#128221; バージョン履歴</span>
-          <span class="version-current">v4.65</span>
+          <span class="version-current">v4.66</span>
         </div>
         <span class="version-arrow" id="versionArrow">&#9660;</span>
       </div>
       <div class="version-body" id="versionBody">
+        <div class="version-item">
+          <div class="version-item-header">
+            <span class="ver-num">v4.66</span>
+            <span class="ver-date">2026/12/15</span>
+            <span class="ver-tag new">New</span>
+          </div>
+          <ul class="ver-changes">
+            <li>サイン画面を横向きで書きやすく改善：「⟳ 横向きで書く」を名前の横に常時表示し、選んだ向きは次回も記憶。左右どちらに回して持っても書けるよう「⇄ 向きを反転」も追加（スマホ本体を実際に横にした場合はそのまま横長画面）</li>
+            <li>サインの書き心地・きれいさを向上：指の動きに素直に追従する描画に変更（カクつき・遅れを解消）、速く書くと細く・ゆっくりだと太い自然な線、常に高解像度で保存。横向き表示でサインが歪む／位置がずれる不具合も修正</li>
+          </ul>
+        </div>
         <div class="version-item">
           <div class="version-item-header">
             <span class="ver-num">v4.65</span>
@@ -1744,6 +1762,10 @@ button,[onclick],label,.mode-btn,.archive-btn,.crew-card,.dlc-btn,.upload-box,.r
         <div class="sign-person-rank" id="overlayRank">—</div>
       </div>
       <div class="sign-tip" id="signTip">✍ Sign below</div>
+      <div class="sign-rot-ctl">
+        <button id="rotateSignBtn" onclick="toggleSignRotate()">⟳ 横向きで書く</button>
+        <button id="rotateFlipBtn" onclick="flipSignRotate()" style="display:none">⇄ 向きを反転</button>
+      </div>
     </div>
   </div>
   <!-- キャンバスエリア -->
@@ -1758,12 +1780,6 @@ button,[onclick],label,.mode-btn,.archive-btn,.crew-card,.dlc-btn,.upload-box,.r
       <button class="s-btn s-btn-cancel" onclick="closeOverlay()">Cancel</button>
       <button class="s-btn s-btn-clear" onclick="clearSig()">Clear</button>
       <button class="s-btn s-btn-save" id="saveBtn" onclick="saveSig()" disabled>Save</button>
-    </div>
-    <div style="text-align:center;margin-top:4px;">
-      <button id="rotateSignBtn" onclick="toggleSignRotate()"
-        style="background:none;border:none;color:#64748b;font-size:12px;cursor:pointer;padding:4px 8px;display:flex;align-items:center;gap:4px;margin:0 auto;">
-        <span style="font-size:16px;">⟳</span> 横向きで書く
-      </button>
     </div>
   </div>
 </div>
@@ -2806,6 +2822,7 @@ function openOverlay(no){
   document.getElementById('overlayRank').textContent=(currentCrew.rank||'—')+' · No.'+currentCrew.no;
   document.getElementById('previewImg').src=pageImg;
   document.getElementById('signOverlay').classList.add('open');
+  _applySignOrientation();
   updatePreview();
   allStrokes=[]; strokePoints=[];
   resizeCanvas(); clearSig();
@@ -2813,7 +2830,7 @@ function openOverlay(no){
     const img=new Image();
     img.onload=()=>{
       const c=document.getElementById('sigCanvas');
-      c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+      c.getContext('2d').drawImage(img,0,0,c._cssW||c.width,c._cssH||c.height);
       document.getElementById('canvasGhost').style.opacity='0';
       document.getElementById('saveBtn').disabled=false;
     };
@@ -2827,169 +2844,194 @@ function closeOverlay(){
   overlay.classList.remove('rotated');
   document.body.style.overflow='';
   // ボタンテキストをリセット
-  const btn = document.getElementById('rotateSignBtn');
-  if(btn) btn.innerHTML = '<span style="font-size:16px;">⟳</span> 横向きで書く';
   currentCrew=null;
 }
 
-function toggleSignRotate(){
-  const overlay = document.getElementById('signOverlay');
-  const btn = document.getElementById('rotateSignBtn');
-  const isRotated = overlay.classList.toggle('rotated');
-  if(isRotated){
-    btn.innerHTML = '<span style="font-size:16px;">⟳</span> 縦向きに戻す';
-  } else {
-    btn.innerHTML = '<span style="font-size:16px;">⟳</span> 横向きで書く';
+/* ── 横向きでサインする ──
+   ・スマホ本体を実際に横にしたとき：そのまま横長の画面になる
+   ・縦向きロックのまま本体を横に持ちたいとき：「横向きで書く」で画面を90°回転（選んだ向きは次回も覚える）
+   ・左右どちらに回して持っても書けるよう、向きの反転ボタンつき */
+function _physLandscape(){ return window.matchMedia('(orientation: landscape)').matches && window.innerHeight <= 540; }
+function _signPref(){ try{ return localStorage.getItem('signRot') || '0'; }catch(e){ return '0'; } }
+function _setSignPref(v){ try{ localStorage.setItem('signRot', v); }catch(e){} }
+function _applySignOrientation(){
+  const ov = document.getElementById('signOverlay');
+  const btn = document.getElementById('rotateSignBtn'), flip = document.getElementById('rotateFlipBtn');
+  ov.classList.remove('rotated','rev');
+  if(_physLandscape()){
+    if(btn) btn.style.display = 'none'; if(flip) flip.style.display = 'none';
+    return;
   }
-  // レイアウト変更後にキャンバスをリサイズ
-  setTimeout(()=>{ resizeCanvas(); }, 50);
+  const pref = _signPref();
+  if(pref === '1' || pref === '-1'){ ov.classList.add('rotated'); if(pref === '-1') ov.classList.add('rev'); }
+  if(btn){ btn.style.display = ''; btn.textContent = ov.classList.contains('rotated') ? '⟲ 縦向きに戻す' : '⟳ 横向きで書く'; }
+  if(flip) flip.style.display = ov.classList.contains('rotated') ? '' : 'none';
+}
+function toggleSignRotate(){
+  const ov = document.getElementById('signOverlay');
+  if(ov.classList.contains('rotated')) _setSignPref('0'); else _setSignPref(_signLastDir());
+  _applySignOrientation();
+  setTimeout(()=>{ updatePreview(); resizeCanvas(); }, 50);
+}
+function _signLastDir(){ try{ return localStorage.getItem('signRotDir') || '1'; }catch(e){ return '1'; } }
+function flipSignRotate(){
+  const ov = document.getElementById('signOverlay');
+  const next = ov.classList.contains('rev') ? '1' : '-1';
+  try{ localStorage.setItem('signRotDir', next); }catch(e){}
+  _setSignPref(next);
+  _applySignOrientation();
+  setTimeout(()=>{ updatePreview(); resizeCanvas(); }, 50);
 }
 function updatePreview(){
   if(!currentCrew)return;
   const area=document.getElementById('previewArea');
   const img=document.getElementById('previewImg');
   const hl=document.getElementById('rowHl');
-  const ZOOM=4.0, H_AREA=110;
+  const ZOOM=4.0, H_AREA=area.offsetHeight||110;
   // プレビュー画像のアスペクト比 = pdfPageH/pdfPageW（scale同じなので）
   const ASPECT=pdfPageH/pdfPageW;
   const cx=(currentCrew.sigXS+currentCrew.sigXE)/2; // Sign列中心X（正規化）
   const cy=currentCrew.rowY+currentCrew.rowH/2;
-  const W_AREA=area.getBoundingClientRect().width||360;
+  const W_AREA=area.offsetWidth||360;
   const imgW=W_AREA*ZOOM, imgH=imgW*ASPECT;
   const left=W_AREA/2-cx*imgW, top=H_AREA/2-cy*imgH;
   img.style.cssText=`width:${imgW}px;height:${imgH}px;left:${left}px;top:${top}px;`;
   hl.style.cssText=`left:${currentCrew.sigXS*imgW+left}px;top:${currentCrew.rowY*imgH+top}px;width:${(currentCrew.sigXE-currentCrew.sigXS)*imgW}px;height:${currentCrew.rowH*imgH}px;`;
 }
-window.addEventListener('resize', ()=>{ updatePreview(); resizeCanvas(); });
+window.addEventListener('resize', ()=>{
+  const ov=document.getElementById('signOverlay');
+  if(ov && ov.classList.contains('open')){ _applySignOrientation(); updatePreview(); resizeCanvas(); }
+});
 window.addEventListener('orientationchange', ()=>{
-  setTimeout(()=>{ updatePreview(); resizeCanvas(); }, 300);
+  setTimeout(()=>{
+    const ov=document.getElementById('signOverlay');
+    if(ov && ov.classList.contains('open')) _applySignOrientation();
+    updatePreview(); resizeCanvas();
+  }, 300);
 });
 
-/* ── CANVAS ── */
+/* ── CANVAS（サイン）──
+   ・Pointer Events＋細かい点の取り込み(coalesced)で、指の動きに素直に追従
+   ・描くのは「今の線の続き」だけ（全部描き直さない）ので軽くてカクつかない
+   ・速く書くと少し細く、ゆっくりだと太く（筆記具のような自然な線）
+   ・横向き（擬似回転）でも、指の位置がずれないよう座標を変換 */
 function setupCanvas(){
   const c=document.getElementById('sigCanvas');
-  c.addEventListener('touchstart',ts,{passive:false});
-  c.addEventListener('touchmove', tm,{passive:false});
-  c.addEventListener('touchend',  te,{passive:false});
-  c.addEventListener('mousedown', md);
-  c.addEventListener('mousemove', mm);
-  c.addEventListener('mouseup',   mu);
-  c.addEventListener('mouseleave',mu);
+  c.style.touchAction='none';
+  c.addEventListener('pointerdown', pd);
+  c.addEventListener('pointermove', pm);
+  c.addEventListener('pointerup', pu);
+  c.addEventListener('pointercancel', pu);
+  c.addEventListener('lostpointercapture', pu);
+  c.addEventListener('contextmenu', e=>e.preventDefault());
 }
 setupCanvas();
 function resizeCanvas(){
   const inner=document.getElementById('canvasInner');
   const c=document.getElementById('sigCanvas');
-  const r=inner.getBoundingClientRect();
-  const dpr=window.devicePixelRatio||1;
-  c.width=r.width*dpr; c.height=r.height*dpr;
-  // scale()は座標系をCSSpxに合わせるが、lineWidthもCSSpx単位になる
-  // → lineWidthをdpr倍にしなくてよい代わり、getXY()の座標はCSSpxのまま使える
-  c.getContext('2d').scale(dpr,dpr);
-  // DPRを保存してdrawSmoothで参照
-  c._dpr=dpr;
+  // 回転表示でも正しい大きさになるよう、変形の影響を受けない offsetWidth/offsetHeight を使う
+  const w=inner.clientWidth||inner.offsetWidth, h=inner.clientHeight||inner.offsetHeight;
+  const dpr=Math.max(window.devicePixelRatio||1, 2);   // 常に高解像度（きれいな線）
+  c.width=Math.round(w*dpr); c.height=Math.round(h*dpr);
+  const g=c.getContext('2d');
+  g.setTransform(dpr,0,0,dpr,0,0);
+  c._dpr=dpr; c._cssW=w; c._cssH=h;
+  allStrokes=[]; strokePoints=[]; drawing=false;
+  g.clearRect(0,0,w,h);
 }
-function getXY(e,c){
-  const r=c.getBoundingClientRect(), s=e.touches?e.touches[0]:e;
-  return{x:s.clientX-r.left, y:s.clientY-r.top};
+function _hasInk(){ return allStrokes.length>0 || strokePoints.length>0; }
+// 画面上の指の位置 → キャンバス上の位置（横向き表示のときは回転ぶんを補正）
+function getXY(ev,c){
+  const ov=document.getElementById('signOverlay');
+  const r=c.getBoundingClientRect(), X=ev.clientX, Y=ev.clientY;
+  if(ov.classList.contains('rotated')){
+    if(ov.classList.contains('rev')) return {x:r.bottom-Y, y:X-r.left};
+    return {x:Y-r.top, y:r.right-X};
+  }
+  return {x:X-r.left, y:Y-r.top};
 }
-function beginStroke(p){
-  drawing=true;
-  strokePoints=[{x:p.x, y:p.y}];
+const SIG_MAX_W = 6.4, SIG_MIN_W = 3.0;   // 線の太さ（CSS px）：ゆっくり→太い／速い→細い
+let _sigLastT = 0;
+function _newPt(p, t){
+  const prev = strokePoints[strokePoints.length-1];
+  let w = SIG_MAX_W;
+  if(prev){
+    const dt = Math.max(t - prev.t, 1);
+    const v = Math.hypot(p.x-prev.x, p.y-prev.y) / dt;      // px/ms
+    const target = Math.max(SIG_MIN_W, Math.min(SIG_MAX_W, SIG_MAX_W - v*2.4));
+    w = prev.w*0.7 + target*0.3;                              // 急に太さが変わらないように
+  }
+  return { x:p.x, y:p.y, w, t };
+}
+function pd(e){
+  if(e.pointerType==='mouse' && e.button!==0) return;
+  e.preventDefault();
+  const c=e.currentTarget;
+  try{ c.setPointerCapture(e.pointerId); }catch(_){}
+  drawing=true; c._pid=e.pointerId;
+  strokePoints=[];
+  strokePoints.push(_newPt(getXY(e,c), e.timeStamp));
   document.getElementById('canvasGhost').style.opacity='0';
   document.getElementById('saveBtn').disabled=false;
+  _drawDot(c.getContext('2d'), strokePoints[0]);
 }
-function stroke(p){
+function pm(e){
   if(!drawing) return;
-  strokePoints.push({x:p.x, y:p.y});
-  // 現在のストロークをキャンバス全体に再描画
-  redrawAll();
+  e.preventDefault();
+  const c=e.currentTarget;
+  const g=c.getContext('2d');
+  const evs = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
+  for(const ev of evs){
+    const p=_newPt(getXY(ev,c), ev.timeStamp||e.timeStamp);
+    const prev=strokePoints[strokePoints.length-1];
+    if(prev && Math.hypot(p.x-prev.x,p.y-prev.y) < 0.6) continue;   // ごく小さな揺れは無視
+    strokePoints.push(p);
+    _drawLastSegment(g);
+  }
 }
-function endStroke(){
+function pu(e){
   if(!drawing) return;
   drawing=false;
-  if(strokePoints.length > 0){
-    allStrokes.push(strokePoints.slice());
-    strokePoints=[];
+  const c=document.getElementById('sigCanvas');
+  try{ if(c._pid!=null) c.releasePointerCapture(c._pid); }catch(_){}
+  // 最後の点まで線をつなぐ
+  const g=c.getContext('2d');
+  const n=strokePoints.length;
+  if(n>=2){
+    const a=strokePoints[n-2], b=strokePoints[n-1];
+    const m=_mid(a,b);
+    g.lineCap='round'; g.lineJoin='round'; g.strokeStyle='#000'; g.lineWidth=b.w;
+    g.beginPath(); g.moveTo(m.x,m.y); g.lineTo(b.x,b.y); g.stroke();
   }
+  if(n>0){ allStrokes.push(strokePoints.slice()); }
+  strokePoints=[];
 }
-
-// 全ストロークを一から滑らかに描き直す
-function redrawAll(){
-  const canvas=document.getElementById('sigCanvas');
-  // getContext は毎回同じインスタンスを返すが、
-  // resizeCanvas で width/height を再設定すると変換行列がリセットされる。
-  // ここでは width/height は変えないので変換行列は維持されている。
-  const ctx=canvas.getContext('2d');
-  const dpr=canvas._dpr||window.devicePixelRatio||1;
-  // clearRect はCSSpx座標系で（scale済みなので）
-  ctx.clearRect(0, 0, canvas.width/dpr, canvas.height/dpr);
-
-  for(const pts of allStrokes) drawSmooth(ctx, pts, dpr);
-  if(strokePoints.length>0) drawSmooth(ctx, strokePoints, dpr);
+function _mid(a,b){ return {x:(a.x+b.x)/2, y:(a.y+b.y)/2}; }
+function _drawDot(g,p){
+  g.fillStyle='#000'; g.beginPath(); g.arc(p.x,p.y,p.w/2,0,Math.PI*2); g.fill();
 }
-
-// Catmull-Rom スプラインで滑らかに描く
-function drawSmooth(ctx, pts, dpr){
-  if(pts.length===0) return;
-  dpr = dpr || canvas._dpr || window.devicePixelRatio || 1;
-
-  // lineWidth はCSSpx単位。ctx.scale(dpr,dpr)済みなので
-  // lineWidth=N → 画面上 N×dpr 物理ピクセル幅になる。
-  // スマホ(dpr=3)でボールペン相当の太さ: 目標5物理px → lineWidth=5/3≈1.7
-  // → ここでは「見た目の太さ」をCSSpxで指定する
-  // ★ 問題: ctx.scale後もlineWidthはCSSpxで解釈されるため
-  //   lineWidth=4.5 → 4.5CSSpx = 4.5×dpr物理px（十分太い）のはず
-  //   しかし実機で細く見える場合、dprが正しく反映されていない可能性
-  // → 安全策: lineWidthをdprに関係なく物理px換算で設定
-  const LINE_PHYSICAL_PX = 20; // 物理ピクセル数（太さ）
-  ctx.lineWidth   = LINE_PHYSICAL_PX / dpr; // CSSpxに変換
-  ctx.strokeStyle = '#000000';
-  ctx.lineCap     = 'round';
-  ctx.lineJoin    = 'round';
-  ctx.globalAlpha = 1.0;
-
-  if(pts.length===1){
-    ctx.beginPath();
-    ctx.arc(pts[0].x, pts[0].y, (LINE_PHYSICAL_PX/2)/dpr, 0, Math.PI*2);
-    ctx.fillStyle='#000000';
-    ctx.fill();
+// 直前の2点のあいだだけを、なめらかな曲線で描き足す
+function _drawLastSegment(g){
+  const n=strokePoints.length;
+  g.strokeStyle='#000'; g.lineCap='round'; g.lineJoin='round';
+  if(n===2){
+    const a=strokePoints[0], b=strokePoints[1];
+    g.lineWidth=(a.w+b.w)/2;
+    g.beginPath(); g.moveTo(a.x,a.y); g.lineTo(_mid(a,b).x,_mid(a,b).y); g.stroke();
     return;
   }
-
-  ctx.beginPath();
-  ctx.moveTo(pts[0].x, pts[0].y);
-
-  if(pts.length===2){
-    ctx.lineTo(pts[1].x, pts[1].y);
-    ctx.stroke();
-    return;
-  }
-
-  // Catmull-Rom → Bézier 変換
-  for(let i=0; i<pts.length-1; i++){
-    const p0=pts[Math.max(i-1,0)];
-    const p1=pts[i];
-    const p2=pts[i+1];
-    const p3=pts[Math.min(i+2,pts.length-1)];
-    const cp1x=p1.x+(p2.x-p0.x)/6, cp1y=p1.y+(p2.y-p0.y)/6;
-    const cp2x=p2.x-(p3.x-p1.x)/6, cp2y=p2.y-(p3.y-p1.y)/6;
-    ctx.bezierCurveTo(cp1x,cp1y,cp2x,cp2y,p2.x,p2.y);
-  }
-  ctx.stroke();
+  if(n<3) return;
+  const a=strokePoints[n-3], b=strokePoints[n-2], c2=strokePoints[n-1];
+  const m1=_mid(a,b), m2=_mid(b,c2);
+  g.lineWidth=b.w;
+  g.beginPath(); g.moveTo(m1.x,m1.y); g.quadraticCurveTo(b.x,b.y,m2.x,m2.y); g.stroke();
 }
 
-function ts(e){e.preventDefault();beginStroke(getXY(e,e.target));}
-function tm(e){e.preventDefault();stroke(getXY(e,e.target));}
-function te(e){e.preventDefault();endStroke();}
-function md(e){beginStroke(getXY(e,e.target));}
-function mm(e){stroke(getXY(e,e.target));}
-function mu(){endStroke();}
 function clearSig(){
   allStrokes=[];
   strokePoints=[];
   const c=document.getElementById('sigCanvas');
-  c.getContext('2d').clearRect(0,0,c.width,c.height);
+  const g=c.getContext('2d'); g.save(); g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,c.width,c.height); g.restore();
   document.getElementById('canvasGhost').style.opacity='1';
   document.getElementById('saveBtn').disabled=true;
 }
