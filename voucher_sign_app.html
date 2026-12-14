@@ -107,9 +107,6 @@ html,body{height:100%;background:var(--bg);font-family:-apple-system,BlinkMacSys
 .sign-person-name{font-size:16px;font-weight:800;color:#93c5fd;}
 .sign-person-rank{font-size:13px;font-weight:600;color:#64748b;margin-top:1px;}
 .sign-tip{font-size:13px;font-weight:600;color:#475569;}
-.sign-rot-ctl{display:flex;gap:6px;flex-wrap:wrap;}
-.sign-rot-ctl button{background:#1e3a5f;color:#bfdbfe;border:1px solid #3b82f6;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;}
-.sign-rot-ctl button:active{opacity:.75;}
 .sign-canvas-area{flex:1;display:flex;flex-direction:column;padding:12px 14px 16px;gap:10px;min-height:0;}
 .canvas-inner{flex:1;min-height:150px;position:relative;border:2px dashed #3b82f6;border-radius:10px;background:#fff;overflow:hidden;touch-action:none;}
 .canvas-inner canvas{display:block;width:100%;height:100%;}
@@ -129,54 +126,19 @@ html,body{height:100%;background:var(--bg);font-family:-apple-system,BlinkMacSys
 /* 通常の縦向きプレビューエリア */
 .sign-preview-area{position:relative;overflow:hidden;background:#f8fafc;height:110px;border-bottom:2px solid var(--blue);}
 
-/* ── CSS回転による擬似横向きサイン画面 ── */
-.sign-overlay.rotated {
-  width: 100vh;
-  height: 100vw;
-  top: calc((100vh - 100vw) / 2);
-  left: calc((100vw - 100vh) / 2);
-  transform: rotate(90deg);
-  transform-origin: center center;
-  flex-direction: row;
-}
-.sign-overlay.rotated.rev{ transform: rotate(-90deg); }
-@supports (height: 100dvh){
-  .sign-overlay.rotated{ width:100dvh; height:100dvw; top:calc((100dvh - 100dvw) / 2); left:calc((100dvw - 100dvh) / 2); }
-}
-.sign-overlay.rotated .sign-side-panel {
-  width: 200px;
-  flex-shrink: 0;
-  border-right: 2px solid var(--blue);
-  border-bottom: none;
-}
-.sign-overlay.rotated .sign-preview-area {
-  height: auto;
-  flex: 1;
-  border-bottom: 1px solid #1e3a5f;
-}
-.sign-overlay.rotated .sign-name-bar {
-  padding: 8px 12px;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-}
-.sign-overlay.rotated #signTip { display: none; }
-.sign-overlay.rotated .sign-canvas-area { max-height: none; padding: 8px 10px; flex: 1; }
-.sign-overlay.rotated .canvas-inner { max-height: none; }
-.sign-overlay.rotated .sign-btns { flex-direction: column; gap: 6px; }
-.sign-overlay.rotated .sign-btns .s-btn { padding: 10px 8px; font-size: 13px; }
-
 /* 実際に横向きの場合もサポート */
 @media (orientation: landscape) and (max-height: 540px) {
-  .sign-overlay.open:not(.rotated){flex-direction:row;}
-  .sign-overlay.open:not(.rotated) .sign-side-panel{width:200px;flex-shrink:0;border-right:2px solid var(--blue);}
-  .sign-overlay.open:not(.rotated) .sign-preview-area{height:auto;flex:1;border-bottom:1px solid #1e3a5f;}
-  .sign-overlay.open:not(.rotated) .sign-name-bar{padding:8px 12px;flex-direction:column;align-items:flex-start;gap:4px;}
-  .sign-overlay.open:not(.rotated) #signTip{display:none;}
-  .sign-overlay.open:not(.rotated) .sign-canvas-area{max-height:none;padding:8px 10px;}
-  .sign-overlay.open:not(.rotated) .canvas-inner{max-height:none;}
-  .sign-overlay.open:not(.rotated) .sign-btns{flex-direction:column;gap:6px;}
-  .sign-overlay.open:not(.rotated) .sign-btns .s-btn{padding:10px 8px;font-size:13px;}
+  .sign-overlay.open .sign-side-panel{width:190px;}
+  .sign-overlay.open .canvas-inner{min-height:0;}
+  .sign-overlay.open{flex-direction:row;}
+  .sign-overlay.open .sign-side-panel{width:200px;flex-shrink:0;border-right:2px solid var(--blue);}
+  .sign-overlay.open .sign-preview-area{height:auto;flex:1;border-bottom:1px solid #1e3a5f;}
+  .sign-overlay.open .sign-name-bar{padding:8px 12px;flex-direction:column;align-items:flex-start;gap:4px;}
+  .sign-overlay.open #signTip{display:none;}
+  .sign-overlay.open .sign-canvas-area{max-height:none;padding:8px 10px;}
+  .sign-overlay.open .canvas-inner{max-height:none;}
+  .sign-overlay.open .sign-btns{flex-direction:row;gap:8px;}
+  .sign-overlay.open .sign-btns .s-btn{padding:10px 8px;font-size:13px;}
 }
 
 /* ── モード選択 ── */
@@ -614,20 +576,20 @@ button,[onclick],label,.mode-btn,.archive-btn,.crew-card,.dlc-btn,.upload-box,.r
       <div class="version-header" onclick="toggleVersion()">
         <div class="version-header-left">
           <span class="version-title">&#128221; バージョン履歴</span>
-          <span class="version-current">v4.66</span>
+          <span class="version-current">v4.67</span>
         </div>
         <span class="version-arrow" id="versionArrow">&#9660;</span>
       </div>
       <div class="version-body" id="versionBody">
         <div class="version-item">
           <div class="version-item-header">
-            <span class="ver-num">v4.66</span>
+            <span class="ver-num">v4.67</span>
             <span class="ver-date">2026/12/15</span>
             <span class="ver-tag new">New</span>
           </div>
           <ul class="ver-changes">
-            <li>サイン画面を横向きで書きやすく改善：「⟳ 横向きで書く」を名前の横に常時表示し、選んだ向きは次回も記憶。左右どちらに回して持っても書けるよう「⇄ 向きを反転」も追加（スマホ本体を実際に横にした場合はそのまま横長画面）</li>
-            <li>サインの書き心地・きれいさを向上：指の動きに素直に追従する描画に変更（カクつき・遅れを解消）、速く書くと細く・ゆっくりだと太い自然な線、常に高解像度で保存。横向き表示でサインが歪む／位置がずれる不具合も修正</li>
+            <li>サインの書き心地を改善：指の動きに素直に追従する描画に変更（カクつき・遅れを解消）、速く書くと細く・ゆっくりだと太い自然な線、常に高解像度で保存</li>
+            <li>サイン画面：スマホ本体を横にすると、そのまま横長のサイン画面（名前とVoucherの該当行を左、サイン欄を広く）で書ける。画面を回転させる固定の横向きモードは廃止</li>
           </ul>
         </div>
         <div class="version-item">
@@ -1762,10 +1724,6 @@ button,[onclick],label,.mode-btn,.archive-btn,.crew-card,.dlc-btn,.upload-box,.r
         <div class="sign-person-rank" id="overlayRank">—</div>
       </div>
       <div class="sign-tip" id="signTip">✍ Sign below</div>
-      <div class="sign-rot-ctl">
-        <button id="rotateSignBtn" onclick="toggleSignRotate()">⟳ 横向きで書く</button>
-        <button id="rotateFlipBtn" onclick="flipSignRotate()" style="display:none">⇄ 向きを反転</button>
-      </div>
     </div>
   </div>
   <!-- キャンバスエリア -->
@@ -2822,7 +2780,6 @@ function openOverlay(no){
   document.getElementById('overlayRank').textContent=(currentCrew.rank||'—')+' · No.'+currentCrew.no;
   document.getElementById('previewImg').src=pageImg;
   document.getElementById('signOverlay').classList.add('open');
-  _applySignOrientation();
   updatePreview();
   allStrokes=[]; strokePoints=[];
   resizeCanvas(); clearSig();
@@ -2841,47 +2798,11 @@ function openOverlay(no){
 function closeOverlay(){
   const overlay = document.getElementById('signOverlay');
   overlay.classList.remove('open');
-  overlay.classList.remove('rotated');
   document.body.style.overflow='';
   // ボタンテキストをリセット
   currentCrew=null;
 }
 
-/* ── 横向きでサインする ──
-   ・スマホ本体を実際に横にしたとき：そのまま横長の画面になる
-   ・縦向きロックのまま本体を横に持ちたいとき：「横向きで書く」で画面を90°回転（選んだ向きは次回も覚える）
-   ・左右どちらに回して持っても書けるよう、向きの反転ボタンつき */
-function _physLandscape(){ return window.matchMedia('(orientation: landscape)').matches && window.innerHeight <= 540; }
-function _signPref(){ try{ return localStorage.getItem('signRot') || '0'; }catch(e){ return '0'; } }
-function _setSignPref(v){ try{ localStorage.setItem('signRot', v); }catch(e){} }
-function _applySignOrientation(){
-  const ov = document.getElementById('signOverlay');
-  const btn = document.getElementById('rotateSignBtn'), flip = document.getElementById('rotateFlipBtn');
-  ov.classList.remove('rotated','rev');
-  if(_physLandscape()){
-    if(btn) btn.style.display = 'none'; if(flip) flip.style.display = 'none';
-    return;
-  }
-  const pref = _signPref();
-  if(pref === '1' || pref === '-1'){ ov.classList.add('rotated'); if(pref === '-1') ov.classList.add('rev'); }
-  if(btn){ btn.style.display = ''; btn.textContent = ov.classList.contains('rotated') ? '⟲ 縦向きに戻す' : '⟳ 横向きで書く'; }
-  if(flip) flip.style.display = ov.classList.contains('rotated') ? '' : 'none';
-}
-function toggleSignRotate(){
-  const ov = document.getElementById('signOverlay');
-  if(ov.classList.contains('rotated')) _setSignPref('0'); else _setSignPref(_signLastDir());
-  _applySignOrientation();
-  setTimeout(()=>{ updatePreview(); resizeCanvas(); }, 50);
-}
-function _signLastDir(){ try{ return localStorage.getItem('signRotDir') || '1'; }catch(e){ return '1'; } }
-function flipSignRotate(){
-  const ov = document.getElementById('signOverlay');
-  const next = ov.classList.contains('rev') ? '1' : '-1';
-  try{ localStorage.setItem('signRotDir', next); }catch(e){}
-  _setSignPref(next);
-  _applySignOrientation();
-  setTimeout(()=>{ updatePreview(); resizeCanvas(); }, 50);
-}
 function updatePreview(){
   if(!currentCrew)return;
   const area=document.getElementById('previewArea');
@@ -2900,12 +2821,11 @@ function updatePreview(){
 }
 window.addEventListener('resize', ()=>{
   const ov=document.getElementById('signOverlay');
-  if(ov && ov.classList.contains('open')){ _applySignOrientation(); updatePreview(); resizeCanvas(); }
+  if(ov && ov.classList.contains('open')){ updatePreview(); resizeCanvas(); }
 });
 window.addEventListener('orientationchange', ()=>{
   setTimeout(()=>{
     const ov=document.getElementById('signOverlay');
-    if(ov && ov.classList.contains('open')) _applySignOrientation();
     updatePreview(); resizeCanvas();
   }, 300);
 });
@@ -2914,7 +2834,7 @@ window.addEventListener('orientationchange', ()=>{
    ・Pointer Events＋細かい点の取り込み(coalesced)で、指の動きに素直に追従
    ・描くのは「今の線の続き」だけ（全部描き直さない）ので軽くてカクつかない
    ・速く書くと少し細く、ゆっくりだと太く（筆記具のような自然な線）
-   ・横向き（擬似回転）でも、指の位置がずれないよう座標を変換 */
+   ・スマホを横にしたときは、横長のサイン画面になる */
 function setupCanvas(){
   const c=document.getElementById('sigCanvas');
   c.style.touchAction='none';
@@ -2929,7 +2849,6 @@ setupCanvas();
 function resizeCanvas(){
   const inner=document.getElementById('canvasInner');
   const c=document.getElementById('sigCanvas');
-  // 回転表示でも正しい大きさになるよう、変形の影響を受けない offsetWidth/offsetHeight を使う
   const w=inner.clientWidth||inner.offsetWidth, h=inner.clientHeight||inner.offsetHeight;
   const dpr=Math.max(window.devicePixelRatio||1, 2);   // 常に高解像度（きれいな線）
   c.width=Math.round(w*dpr); c.height=Math.round(h*dpr);
@@ -2940,15 +2859,10 @@ function resizeCanvas(){
   g.clearRect(0,0,w,h);
 }
 function _hasInk(){ return allStrokes.length>0 || strokePoints.length>0; }
-// 画面上の指の位置 → キャンバス上の位置（横向き表示のときは回転ぶんを補正）
+// 画面上の指の位置 → キャンバス上の位置
 function getXY(ev,c){
-  const ov=document.getElementById('signOverlay');
-  const r=c.getBoundingClientRect(), X=ev.clientX, Y=ev.clientY;
-  if(ov.classList.contains('rotated')){
-    if(ov.classList.contains('rev')) return {x:r.bottom-Y, y:X-r.left};
-    return {x:Y-r.top, y:r.right-X};
-  }
-  return {x:X-r.left, y:Y-r.top};
+  const r=c.getBoundingClientRect();
+  return {x:ev.clientX-r.left, y:ev.clientY-r.top};
 }
 const SIG_MAX_W = 6.4, SIG_MIN_W = 3.0;   // 線の太さ（CSS px）：ゆっくり→太い／速い→細い
 let _sigLastT = 0;
