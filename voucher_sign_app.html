@@ -141,6 +141,20 @@ html,body{height:100%;background:var(--bg);font-family:-apple-system,BlinkMacSys
   .sign-overlay.open .sign-btns .s-btn{padding:10px 8px;font-size:13px;}
 }
 
+/* 本体が縦のまま（向きロック中など）でも、サイン画面だけ横向き固定にする（JSで90°回転） */
+.sign-overlay.rot{inset:auto;top:0;left:0;transform-origin:0 0;}
+.sign-overlay.open.rot{flex-direction:row;}
+.sign-overlay.open.rot .sign-side-panel{width:200px;flex-shrink:0;border-right:2px solid var(--blue);}
+.sign-overlay.open.rot .sign-preview-area{height:auto;flex:1;border-bottom:1px solid #1e3a5f;}
+.sign-overlay.open.rot .sign-name-bar{padding:8px 12px;flex-direction:column;align-items:flex-start;gap:4px;}
+.sign-overlay.open.rot #signTip{display:none;}
+.sign-overlay.open.rot .sign-canvas-area{max-height:none;padding:8px 10px;}
+.sign-overlay.open.rot .canvas-inner{min-height:0;max-height:none;}
+.sign-overlay.open.rot .sign-btns{flex-direction:row;gap:8px;padding-bottom:0;}
+.sign-overlay.open.rot .sign-btns .s-btn{padding:10px 8px;font-size:13px;}
+.s-flip{display:none;background:#1e3a5f;color:#93c5fd;border:none;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:800;cursor:pointer;}
+.sign-overlay.open.rot .s-flip{display:inline-block;}
+
 /* ── モード選択 ── */
 .mode-select{display:flex;flex-direction:column;gap:10px;}
 .mode-label{font-size:13px;font-weight:800;color:#64748b;text-align:center;text-transform:uppercase;letter-spacing:.07em;}
@@ -576,16 +590,37 @@ button,[onclick],label,.mode-btn,.archive-btn,.crew-card,.dlc-btn,.upload-box,.r
       <div class="version-header" onclick="toggleVersion()">
         <div class="version-header-left">
           <span class="version-title">&#128221; バージョン履歴</span>
-          <span class="version-current">v4.68</span>
+          <span class="version-current">v4.70</span>
         </div>
         <span class="version-arrow" id="versionArrow">&#9660;</span>
       </div>
       <div class="version-body" id="versionBody">
         <div class="version-item">
           <div class="version-item-header">
-            <span class="ver-num">v4.68</span>
+            <span class="ver-num">v4.70</span>
             <span class="ver-date">2026/12/15</span>
             <span class="ver-tag new">New</span>
+          </div>
+          <ul class="ver-changes">
+            <li>サイン画面を横向き固定に：iPhoneの向きロックを外さなくても、サインを書く画面だけ自動で横長（90°回転）になる。向きが逆なら「⇄ 向きを反転」で切替（記憶される）。本体を実際に横にした場合は回転せずそのまま横長表示</li>
+          </ul>
+        </div>
+        <div class="version-item">
+          <div class="version-item-header">
+            <span class="ver-num">v4.69</span>
+            <span class="ver-date">2026/12/15</span>
+            <span class="ver-tag">更新</span>
+          </div>
+          <ul class="ver-changes">
+            <li>サイン保存の取りこぼし対策：保存前に端末へ控えを作成→通信が遅い／切れても最大3回自動で再試行。失敗しても控えを残し、電波が戻ったら自動で再送（次回起動時も）。失敗時は赤い「未保存」表示でタップ再試行</li>
+            <li>保存の待ち時間を短縮：起動時に通信の準備を先に済ませ、重複チェックに時間制限、不安定な回線向けの接続方式を自動選択</li>
+          </ul>
+        </div>
+        <div class="version-item">
+          <div class="version-item-header">
+            <span class="ver-num">v4.68</span>
+            <span class="ver-date">2026/12/15</span>
+            <span class="ver-tag">更新</span>
           </div>
           <ul class="ver-changes">
             <li>保留中のサイン：PDFのファイル名を省略せず全文表示（長い名前は折り返して表示）</li>
@@ -1734,6 +1769,7 @@ button,[onclick],label,.mode-btn,.archive-btn,.crew-card,.dlc-btn,.upload-box,.r
         <div class="sign-person-rank" id="overlayRank">—</div>
       </div>
       <div class="sign-tip" id="signTip">✍ Sign below</div>
+      <button class="s-flip" onclick="flipSignDir()">⇄ 向きを反転</button>
     </div>
   </div>
   <!-- キャンバスエリア -->
@@ -2782,6 +2818,27 @@ function renderList(){
   }
 }
 
+/* ── サイン画面を横向き固定にする ──
+   本体が縦のまま（向きロック中など）でも、サイン画面だけ90°回転して横長で書けるようにする。
+   本体が実際に横向きのときは回転せず、そのまま横長レイアウトを使う。 */
+let _signDir = 1;
+try{ _signDir = (localStorage.getItem('signDir')==='-1') ? -1 : 1; }catch(e){}
+function _applySignOrient(){
+  const ov=document.getElementById('signOverlay');
+  ov.classList.remove('rot'); ov.style.width=''; ov.style.height=''; ov.style.transform='';
+  const W=ov.offsetWidth, H=ov.offsetHeight;      // 回転前の本来の大きさ
+  if(H>W){
+    ov.classList.add('rot');
+    ov.style.width=H+'px'; ov.style.height=W+'px';
+    ov.style.transform = _signDir===1 ? `translateX(${W}px) rotate(90deg)` : `translateY(${H}px) rotate(-90deg)`;
+  }
+}
+function flipSignDir(){
+  _signDir = -_signDir;
+  try{ localStorage.setItem('signDir', String(_signDir)); }catch(e){}
+  _applySignOrient(); updatePreview(); resizeCanvas(); clearSig();
+}
+
 /* ── OVERLAY ── */
 function openOverlay(no){
   currentCrew=crewData.find(c=>c.no===no);
@@ -2790,6 +2847,7 @@ function openOverlay(no){
   document.getElementById('overlayRank').textContent=(currentCrew.rank||'—')+' · No.'+currentCrew.no;
   document.getElementById('previewImg').src=pageImg;
   document.getElementById('signOverlay').classList.add('open');
+  _applySignOrient();
   updatePreview();
   allStrokes=[]; strokePoints=[];
   resizeCanvas(); clearSig();
@@ -2807,7 +2865,7 @@ function openOverlay(no){
 }
 function closeOverlay(){
   const overlay = document.getElementById('signOverlay');
-  overlay.classList.remove('open');
+  overlay.classList.remove('open','rot'); overlay.style.width=''; overlay.style.height=''; overlay.style.transform='';
   document.body.style.overflow='';
   // ボタンテキストをリセット
   currentCrew=null;
@@ -2831,12 +2889,12 @@ function updatePreview(){
 }
 window.addEventListener('resize', ()=>{
   const ov=document.getElementById('signOverlay');
-  if(ov && ov.classList.contains('open')){ updatePreview(); resizeCanvas(); }
+  if(ov && ov.classList.contains('open')){ _applySignOrient(); updatePreview(); resizeCanvas(); }
 });
 window.addEventListener('orientationchange', ()=>{
   setTimeout(()=>{
     const ov=document.getElementById('signOverlay');
-    updatePreview(); resizeCanvas();
+    if(ov && ov.classList.contains('open')){ _applySignOrient(); updatePreview(); resizeCanvas(); }
   }, 300);
 });
 
@@ -2872,6 +2930,13 @@ function _hasInk(){ return allStrokes.length>0 || strokePoints.length>0; }
 // 画面上の指の位置 → キャンバス上の位置
 function getXY(ev,c){
   const r=c.getBoundingClientRect();
+  if(document.getElementById('signOverlay').classList.contains('rot')){
+    // 画面を90°回転して表示中：指の位置を回転前（サイン欄の座標）に戻す
+    const sx=ev.clientX-(r.left+r.width/2), sy=ev.clientY-(r.top+r.height/2);
+    const lx = _signDir===1 ?  sy : -sy;
+    const ly = _signDir===1 ? -sx :  sx;
+    return {x: lx + c.clientWidth/2, y: ly + c.clientHeight/2};
+  }
   return {x:ev.clientX-r.left, y:ev.clientY-r.top};
 }
 const SIG_MAX_W = 6.4, SIG_MIN_W = 3.0;   // 線の太さ（CSS px）：ゆっくり→太い／速い→細い
@@ -3057,9 +3122,80 @@ function saveSig(){
   }
 }
 
+/* ── 確実保存（通信が遅い・切れても取りこぼさない） ──
+   ①保存前に端末内(IndexedDB)へ控えを作る ②タイムアウト付きで最大3回自動再試行
+   ③それでもダメなら控えを残し、電波が戻った時・一定時間ごと・次回起動時に自動で再送 */
+const _SQ_DB='voucher_sign_queue', _SQ_STORE='q';
+function _sqOpen(){ return new Promise((res,rej)=>{ try{ const r=indexedDB.open(_SQ_DB,1); r.onupgradeneeded=()=>r.result.createObjectStore(_SQ_STORE,{keyPath:'qid'}); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }catch(e){ rej(e); } }); }
+async function _sqPut(it){ try{ const db=await _sqOpen(); await new Promise((res,rej)=>{ const tx=db.transaction(_SQ_STORE,'readwrite'); tx.objectStore(_SQ_STORE).put(it); tx.oncomplete=res; tx.onerror=()=>rej(tx.error); }); return true; }catch(e){ console.warn('控えの作成に失敗', e); return false; } }
+async function _sqAll(){ try{ const db=await _sqOpen(); return await new Promise((res,rej)=>{ const q=db.transaction(_SQ_STORE,'readonly').objectStore(_SQ_STORE).getAll(); q.onsuccess=()=>res(q.result||[]); q.onerror=()=>rej(q.error); }); }catch(e){ return []; } }
+async function _sqDel(qid){ try{ const db=await _sqOpen(); await new Promise((res,rej)=>{ const tx=db.transaction(_SQ_STORE,'readwrite'); tx.objectStore(_SQ_STORE).delete(qid); tx.oncomplete=res; tx.onerror=()=>rej(tx.error); }); }catch(e){} }
+function _withTimeout(p, ms){ return new Promise((res,rej)=>{ const t=setTimeout(()=>rej(new Error('通信がタイムアウトしました')), ms); Promise.resolve(p).then(v=>{ clearTimeout(t); res(v); }, e=>{ clearTimeout(t); rej(e); }); }); }
+function _sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+let _lastQueueItem = null;   // 直近のサイン保存の控え
+let _sqFlushing = false, _sqTimer = null;
+
+function _sqBtn(state){
+  const b = document.getElementById('saveToArchiveBtn'); if(!b) return;
+  if(state==='saving'){ b.style.cssText=''; b.textContent='📂 保存中...'; b.style.opacity='0.7'; }
+  else if(state==='ok'){ b.style.cssText=''; b.textContent='✓ 署名済み一覧に保存しました'; b.style.opacity='1'; b.style.background='#dcfce7'; b.style.borderColor='#16a34a'; b.style.color='#15803d'; }
+  else if(state==='fail'){ b.style.cssText=''; b.textContent='⚠ 未保存（自動で再試行中）— タップで今すぐ再試行'; b.style.opacity='1'; b.style.background='#fee2e2'; b.style.borderColor='#dc2626'; b.style.color='#b91c1c'; }
+  else { b.style.cssText=''; b.textContent='📂 署名済み一覧に保存'; }
+}
+async function _sqTry(it, silentDup){
+  const bytes = new Uint8Array(it.bytes);
+  await _withTimeout(saveToArchive(bytes, it.filename, it.type, it.customDate, { silentDup: !!silentDup }), 60000);
+  await _sqDel(it.qid);
+}
+function _sqSchedule(){
+  if(_sqTimer) return;
+  _sqTimer = setTimeout(()=>{ _sqTimer=null; _sqFlush(); }, 20000);
+}
+async function _sqFlush(){
+  if(_sqFlushing) return; _sqFlushing = true;
+  try{
+    const all = await _sqAll();
+    for(const it of all){
+      try{
+        await _sqTry(it, true);
+        if(_lastQueueItem && _lastQueueItem.qid === it.qid){ _sqBtn('ok'); _lastQueueItem = null; }
+      }catch(e){ console.warn('再送失敗（あとで再試行）', e); }
+    }
+  } finally { _sqFlushing = false; }
+  if((await _sqAll()).length) _sqSchedule();
+}
+// サイン済みPDFを確実に保存する。成功 true / 失敗(控えは端末に残り自動再送) false
+async function saveSignedReliably(bytes, filename){
+  _sqBtn('saving');
+  let it = _lastQueueItem;
+  const same = it && it.filename === filename && it.bytes.byteLength === bytes.byteLength;
+  const retry = !!same;
+  if(!same){
+    it = { qid:'q'+Date.now()+Math.random().toString(36).slice(2,7), bytes: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset+bytes.byteLength), filename, type:'sign', createdAt: Date.now() };
+    await _sqPut(it);
+    _lastQueueItem = it;
+  }
+  for(let i=0;i<3;i++){
+    try{
+      await _sqTry(it, retry || i>0);
+      _lastQueueItem = null; _sqBtn('ok'); return true;
+    }catch(e){
+      console.warn('保存失敗 '+(i+1)+'/3', e);
+      if(i<2) await _sleep(1500*(i+1));
+    }
+  }
+  _sqBtn('fail'); _sqSchedule();
+  return false;
+}
+window.addEventListener('online', ()=>{ _sqFlush(); });
+window.addEventListener('load', ()=>{
+  // 先に通信の準備をしておく（保存ボタンを押した時の待ち時間を減らす）
+  setTimeout(()=>{ getFirestore().then(()=>_getVoucherIndex()).catch(()=>{}); }, 1500);
+  setTimeout(()=>{ _sqFlush(); }, 4000);
+});
+
 async function _autoSaveToArchive(){
-  const archBtn = document.getElementById('saveToArchiveBtn');
-  if(archBtn){ archBtn.textContent = '📂 保存中...'; archBtn.style.opacity='0.7'; }
   try{
     const doc = await _buildSignedDoc();
     const out = await doc.save();
@@ -3068,17 +3204,10 @@ async function _autoSaveToArchive(){
     const dlName = rawName.replace(/\.pdf$/i, '') + '.pdf';
     _lastSignedPdfBytes = bytes;
     _lastSignedFilename = dlName;
-    await saveToArchive(bytes, dlName, 'sign');
-    if(archBtn){
-      archBtn.textContent = '✓ 署名済み一覧に保存しました';
-      archBtn.style.opacity = '1';
-      archBtn.style.background = '#dcfce7';
-      archBtn.style.borderColor = '#16a34a';
-      archBtn.style.color = '#15803d';
-    }
+    await saveSignedReliably(bytes, dlName);
   }catch(e){
     console.error('自動保存エラー:', e);
-    if(archBtn){ archBtn.textContent = '📂 署名済み一覧に保存'; archBtn.style.opacity='1'; archBtn.style.cssText=''; }
+    _sqBtn('fail');
   }
 }
 
@@ -3459,6 +3588,7 @@ async function getFirestore(){
     }
   }
   _fbDb = firebase.firestore(_fbApp);
+  try{ _fbDb.settings({ experimentalAutoDetectLongPolling:true, merge:true }); }catch(e){}
   return _fbDb;
 }
 
@@ -3731,7 +3861,7 @@ async function saveToArchive(pdfBytes, filename, type, customDate, opts){
     // ※ 軽量インデックスのみを見るため、PDF本体を読み込まず高速に判定できる
     const checksum = _pdfChecksum(bytes);
     try{
-      const idx = await _getVoucherIndex();
+      const idx = await _withTimeout(_getVoucherIndex(), 6000);
       const dupEntry = Object.values(idx).find(it => it.checksum === checksum);
       if(dupEntry){
         const dupDate = dupEntry.savedAt ? new Date(dupEntry.savedAt).toLocaleDateString('ja-JP') : '不明';
@@ -6508,16 +6638,9 @@ async function saveCurrentToArchive(){
       const rawName = (document.getElementById('filenameInput').value || 'signed_voucher').trim();
       _lastSignedFilename = rawName.replace(/\.pdf$/i, '') + '.pdf';
     }
-    await saveToArchive(_lastSignedPdfBytes, _lastSignedFilename, 'sign');
-    // 保留中PDFからサインした場合、保留レコードを削除
-    await _finishPending();
-    if(btn){
-      btn.textContent = '✓ 署名済み一覧に保存しました';
-      btn.style.opacity = '1';
-      btn.style.background = '#dcfce7';
-      btn.style.borderColor = '#16a34a';
-      btn.style.color = '#15803d';
-    }
+    const ok = await saveSignedReliably(_lastSignedPdfBytes, _lastSignedFilename);
+    if(ok){ try{ await _finishPending(); }catch(e){} }
+    else alert('通信が不安定で保存できませんでした。\nサインは端末に一時保存済みです。電波が戻ると自動で保存します（このままアプリを開いたままにしてください）。');
   }catch(e){
     if(btn){ btn.textContent = '📂 署名済み一覧に保存'; btn.style.opacity='1'; btn.style.cssText=''; }
     alert('保存に失敗しました: ' + e.message);
