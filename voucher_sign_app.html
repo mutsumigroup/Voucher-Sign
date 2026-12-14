@@ -603,11 +603,31 @@ button,[onclick],label,.mode-btn,.archive-btn,.crew-card,.dlc-btn,.upload-box,.r
       <div class="version-header" onclick="toggleVersion()">
         <div class="version-header-left">
           <span class="version-title">&#128221; バージョン履歴</span>
-          <span class="version-current">v4.62</span>
+          <span class="version-current">v4.64</span>
         </div>
         <span class="version-arrow" id="versionArrow">&#9660;</span>
       </div>
       <div class="version-body" id="versionBody">
+        <div class="version-item">
+          <div class="version-item-header">
+            <span class="ver-num">v4.64</span>
+            <span class="ver-date">2026/12/14</span>
+            <span class="ver-tag new">New</span>
+          </div>
+          <ul class="ver-changes">
+            <li>Voucher右上の「Date:」が、サインをもらった日（今日）と一致していない場合、サインをもらった時に赤い警告を表示（赤い画面で通知＋画面上部に赤い行を残す）。日付が空欄・読み取れない場合も通知。通知は1つのVoucherにつき最初のサイン時に1回</li>
+          </ul>
+        </div>
+        <div class="version-item">
+          <div class="version-item-header">
+            <span class="ver-num">v4.63</span>
+            <span class="ver-date">2026/12/09</span>
+            <span class="ver-tag new">New</span>
+          </div>
+          <ul class="ver-changes">
+            <li>画像だけのPDF（iPhoneの「プリント→PDF保存」やスキャンなど、文字データが無いPDF）でも、文字認識(OCR)で「Sign」の位置・名前・船名・区分を読み取ってサインできるように。2通りの読み取り方を併用して精度を上げ、行番号が読めない場合は名前の行から補う（初回のみ認識用データの読み込みに数秒、ネット接続が必要）</li>
+          </ul>
+        </div>
         <div class="version-item">
           <div class="version-item-header">
             <span class="ver-num">v4.62</span>
@@ -1908,6 +1928,19 @@ async function loadPDF(file){
       const yCtr=yTop+h/2;
       rawItems.push({x:tx, x1:tx+Math.abs(it.width), yCtr, str:it.str});
     }
+    // 文字データがほとんど無い（＝画像だけのPDF）場合は、文字認識(OCR)で読み取る
+    let _ocrUsed = false;
+    if(rawItems.length < 8){
+      setProc('画像のPDFです。文字を認識中...（初回は少し時間がかかります）');
+      try{
+        const ocrItems = await _ocrPageItems(page, pdfPageW, pdfPageH, pct => setProc(`文字を認識中... ${pct}%`));
+        if(ocrItems.length >= 8){ rawItems.length = 0; ocrItems.forEach(o => rawItems.push(o)); _ocrUsed = true; }
+      }catch(ocrErr){
+        console.warn('文字認識に失敗:', ocrErr);
+        throw new Error('画像のPDFのため文字認識を行いましたが、失敗しました。\n' + ocrErr.message);
+      }
+      setProc('Sign列を検出中...');
+    }
     rawItems.sort((a,b)=>a.x-b.x);
 
     // 中心Yが±4pt以内のアイテムを同じ行にグループ化
@@ -1984,6 +2017,23 @@ async function loadPDF(file){
       if(Math.abs(it.x - noX) > 120) return false; // 許容範囲を広めに
       return true;
     }).sort((a,b)=>a.y-b.y);
+
+    // 文字認識の場合、行番号（1,2,3…）が読み取れないことがあるため、名前の行から番号を補う
+    if(numItems.length===0 && _ocrUsed){
+      const nmHdr = items.find(it=>/^name$/i.test(it.str) && Math.abs(it.y-signHdrY)<20);
+      const nmX = nmHdr ? nmHdr.x : (noX+80);
+      const impY = items.filter(it=>/important/i.test(it.str) && it.y>signHdrY).map(it=>it.y);
+      const limitY = impY.length ? Math.min(...impY) - 8 : signHdrY + 300;
+      const cand = items.filter(it => it.y > signHdrY+8 && it.y < limitY && it.x >= nmX-10 && it.x+it.w <= signHdr.x+5)
+        .sort((a,b)=>a.y-b.y);
+      const rowsY = [];
+      for(const c of cand){
+        const last = rowsY[rowsY.length-1];
+        if(last && Math.abs(c.y - last.ys[last.ys.length-1]) < 9){ last.ys.push(c.y); }
+        else rowsY.push({ ys:[c.y] });
+      }
+      rowsY.forEach((r,i) => numItems.push({ str:String(i+1), x:noX, y:r.ys.reduce((a,b)=>a+b,0)/r.ys.length, w:6, h:8 }));
+    }
 
     if(numItems.length===0){
       // フォールバック：数字が見つからない場合、
@@ -2159,6 +2209,9 @@ async function loadPDF(file){
       (shipName  ? `<strong>船名:</strong> ${escHtml(shipName)}` : '')+
       (category  ? ` &nbsp;|&nbsp; <strong>区分:</strong> ${escHtml(category)}`   : '')+
       (mealTotal ? ` &nbsp;|&nbsp; <strong>合計:</strong> ${escHtml(mealTotal)}` : '');
+    // Voucher右上の日付を読み取っておく（サインをもらった時に今日の日付と照らし合わせる）
+    try{ _voucherDate = _readVoucherDate(items); }catch(e){ _voucherDate = null; }
+    _voucherDateWarned = false;
     document.getElementById('headerSub').textContent=shipName || baseName;
     // ファイル名入力欄にセット
     document.getElementById('filenameInput').value = defaultFilename;
@@ -2195,6 +2248,64 @@ function showScreen(n){
   }
 }
 function setProc(m){document.getElementById('procLabel').textContent=m;}
+
+/* ══════════════════════════════════════════
+   画像だけのPDF（スキャン・iPhoneの「プリント→PDF保存」など）を文字認識(OCR)で読み取る
+   文字データが無いPDFでも、「Sign」の位置・名前・船名などを読み取れるようにする
+══════════════════════════════════════════ */
+let _tessLoading = null;
+function _loadTesseract(){
+  if(window.Tesseract) return Promise.resolve();
+  if(_tessLoading) return _tessLoading;
+  _tessLoading = new Promise((resolve, reject) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    sc.onload = () => resolve();
+    sc.onerror = () => { _tessLoading = null; reject(new Error('文字認識の部品を読み込めませんでした。ネットワーク接続を確認してください')); };
+    document.head.appendChild(sc);
+  });
+  return _tessLoading;
+}
+// 1ページを文字認識して、pdf.jsの文字データと同じ形（pt単位・左上原点）のリストにする
+async function _ocrPageItems(page, pageW, pageH, onStatus){
+  await _loadTesseract();
+  const vp1 = page.getViewport({scale:1});
+  // 約300dpi（精度重視）。ただしスマホの上限を超えないよう画素数を制限
+  let scale = 2480 / vp1.width;
+  const maxPx = 14e6;
+  if(vp1.width*scale*vp1.height*scale > maxPx) scale = Math.sqrt(maxPx / (vp1.width*vp1.height));
+  const vp = page.getViewport({scale});
+  const cvs = document.createElement('canvas');
+  cvs.width = Math.round(vp.width); cvs.height = Math.round(vp.height);
+  const g = cvs.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0,0,cvs.width,cvs.height);
+  await page.render({canvasContext:g, viewport:vp}).promise;
+  const kx = pageW / cvs.width, ky = pageH / cvs.height;
+
+  const worker = await Tesseract.createWorker('eng', 1, {
+    logger: m => { if(onStatus && m && m.status === 'recognizing text') onStatus(Math.round((m.progress||0)*100)); }
+  });
+  try{
+    const all = [];
+    // 2通りの読み取り方を併用：表（行番号の数字）に強い方式 と 散らばった文字に強い方式
+    for(const psm of ['6','11']){
+      await worker.setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: '1' });
+      const { data } = await worker.recognize(cvs);
+      const words = (data.words || []).filter(w => w.text && w.text.trim() && (w.confidence||0) >= 25 && w.bbox);
+      all.push(words);
+    }
+    // 1つ目を基本にして、2つ目にしかない単語（位置が重ならないもの）だけを足す
+    const merged = [...all[0]];
+    const inside = (w, b) => { const cx=(w.bbox.x0+w.bbox.x1)/2, cy=(w.bbox.y0+w.bbox.y1)/2; return cx>=b.bbox.x0 && cx<=b.bbox.x1 && cy>=b.bbox.y0 && cy<=b.bbox.y1; };
+    for(const w of all[1]){ if(!all[0].some(b => inside(w,b) || inside(b,w))) merged.push(w); }
+    return merged.map(w => ({
+      x: w.bbox.x0 * kx, x1: w.bbox.x1 * kx,
+      yCtr: (w.bbox.y0 + w.bbox.y1) / 2 * ky,
+      str: w.text.trim()
+    }));
+  } finally { try{ await worker.terminate(); }catch(e){} }
+}
+
 
 function resetApp(){
   if(!confirm('別のPDFを読み込みますか？\n現在のサインはすべてリセットされます。'))return;
@@ -2868,6 +2979,61 @@ function clearSig(){
   document.getElementById('canvasGhost').style.opacity='1';
   document.getElementById('saveBtn').disabled=true;
 }
+/* ── Voucher右上の日付と「サインをもらった日（今日）」が合っているかの確認 ── */
+let _voucherDate = null;        // {found:bool, text:'2026/Aug/13', iso:'2026-08-13' or null}
+let _voucherDateWarned = false; // このVoucherで警告を出したか
+const _MON3 = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function _readVoucherDate(items){
+  // 一番上にある「Date」を探し、同じ行の右側の文字を日付として読む
+  const labels = items.filter(it => /^\s*Date\s*:?/i.test(it.str)).sort((a,b) => a.y - b.y);
+  if(!labels.length) return { found:false, text:'', iso:null };
+  const lb = labels[0];
+  let txt = '';
+  const m = lb.str.match(/^\s*Date\s*:?\s*([^\s:].*)$/i);
+  if(m) txt = m[1];
+  else {
+    txt = items.filter(it => it !== lb && Math.abs(it.y - lb.y) < 6 && it.x >= lb.x + lb.w - 2).sort((a,b) => a.x - b.x).map(it => it.str).join(' ');
+  }
+  txt = txt.replace(/^\s*:\s*/, '').trim();
+  let iso = null;
+  const dm = txt.match(/(\d{4})\s*[\/\-.]\s*([A-Za-z]{3}|\d{1,2})\s*[\/\-.]\s*(\d{1,2})/);
+  if(dm){
+    let mo = /^\d+$/.test(dm[2]) ? +dm[2] : _MON3.findIndex(x => x.toLowerCase() === dm[2].toLowerCase()) + 1;
+    if(mo >= 1 && mo <= 12) iso = `${dm[1]}-${String(mo).padStart(2,'0')}-${String(+dm[3]).padStart(2,'0')}`;
+  }
+  return { found:true, text:txt, iso };
+}
+function _todayISO(){ const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+// サインをもらった時に呼ぶ。日付が合っていなければ赤い通知を出す（このVoucherでは最初の1回だけ）
+function _checkVoucherDateOnSign(){
+  const vd = _voucherDate; if(!vd || !vd.found) return;
+  const today = _todayISO();
+  if(vd.iso === today) return;
+  const todayDisp = today.replace(/-/g,'/');
+  const msg = vd.iso
+    ? `Voucherの日付（${escHtml(vd.text)}）が、サインをもらった日（${todayDisp}）と一致していません。`
+    : (vd.text ? `Voucherの日付（${escHtml(vd.text)}）を読み取れませんでした。サインをもらった日（${todayDisp}）と合っているか確認してください。` : `Voucherの日付が空欄です。サインをもらった日（${todayDisp}）を入れる必要がないか確認してください。`);
+  // 画面上部の情報欄に、赤い行を残す
+  const strip = document.getElementById('infoStrip');
+  if(strip && !strip.querySelector('.date-warn')){
+    const d = document.createElement('div'); d.className = 'date-warn';
+    d.style.cssText = 'margin-top:6px;padding:6px 10px;border-radius:8px;background:#fee2e2;border:1.5px solid #dc2626;color:#b91c1c;font-weight:800;font-size:13px;line-height:1.5;';
+    d.innerHTML = '⚠ ' + msg; strip.appendChild(d);
+  }
+  if(_voucherDateWarned) return;
+  _voucherDateWarned = true;
+  const ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(127,29,29,.55);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
+  ov.innerHTML = `<div style="background:#fff;border:3px solid #dc2626;border-radius:16px;padding:22px 20px;width:100%;max-width:340px;box-shadow:0 8px 32px rgba(0,0,0,.35);box-sizing:border-box;text-align:center;">
+    <div style="font-size:34px;line-height:1;margin-bottom:6px;">⚠️</div>
+    <div style="font-size:16px;font-weight:900;color:#dc2626;margin-bottom:8px;">日付が違います</div>
+    <div style="font-size:14px;font-weight:700;color:#b91c1c;line-height:1.6;margin-bottom:16px;">${msg}</div>
+    <button style="width:100%;padding:13px;border-radius:10px;border:none;background:#dc2626;color:#fff;font-size:15px;font-weight:800;">確認しました</button>
+  </div>`;
+  ov.querySelector('button').onclick = () => ov.remove();
+  document.body.appendChild(ov);
+}
+
 function saveSig(){
   if(!currentCrew) return;
   const canvas = document.getElementById('sigCanvas');
@@ -2901,6 +3067,7 @@ function saveSig(){
 
   sigs[currentCrew.no]=tmp.toDataURL('image/png');
   closeOverlay(); renderList();
+  try{ _checkVoucherDateOnSign(); }catch(e){ console.warn('日付チェック失敗', e); }
 
   // 全員サイン完了したら自動でPDF生成してアーカイブに保存
   const done = Object.keys(sigs).length;
