@@ -590,16 +590,26 @@ button,[onclick],label,.mode-btn,.archive-btn,.crew-card,.dlc-btn,.upload-box,.r
       <div class="version-header" onclick="toggleVersion()">
         <div class="version-header-left">
           <span class="version-title">&#128221; バージョン履歴</span>
-          <span class="version-current">v4.70</span>
+          <span class="version-current">v4.71</span>
         </div>
         <span class="version-arrow" id="versionArrow">&#9660;</span>
       </div>
       <div class="version-body" id="versionBody">
         <div class="version-item">
           <div class="version-item-header">
+            <span class="ver-num">v4.71</span>
+            <span class="ver-date">2026/12/22</span>
+            <span class="ver-tag new">New</span>
+          </div>
+          <ul class="ver-changes">
+            <li>保留中のサイン：PDFを事前登録すると、Voucherの食事代（Meal allowance の Total JPY）を自動で読み取り、PDFごとに表示。リストの一番上に、保留中すべての合計も表示</li>
+          </ul>
+        </div>
+        <div class="version-item">
+          <div class="version-item-header">
             <span class="ver-num">v4.70</span>
             <span class="ver-date">2026/12/15</span>
-            <span class="ver-tag new">New</span>
+            <span class="ver-tag">更新</span>
           </div>
           <ul class="ver-changes">
             <li>サイン画面を横向き固定に：iPhoneの向きロックを外さなくても、サインを書く画面だけ自動で横長（90°回転）になる。向きが逆なら「⇄ 向きを反転」で切替（記憶される）。本体を実際に横にした場合は回転せずそのまま横長表示</li>
@@ -4383,12 +4393,37 @@ async function savePendingPdf(file){
       savedAt: new Date().toISOString(),
       pdfBase64: uint8ToBase64(bytes)
     };
+    // 食事代（Meal allowance の Total JPY）を読み取って一緒に保存
+    record.mealTotal = await _readMealTotal(bytes);
     const ref = await db.collection('vouchers').add(record);
     return ref.id;
   }catch(e){
     console.error('savePendingPdf error:', e);
     throw e;
   }
+}
+
+// Voucher PDF から食事代（Total JPY）を読み取る。読み取れなければ null
+async function _readMealTotal(bytes){
+  try{
+    const info = await extractVoucherInfo(bytes);
+    if(info && info.total){
+      const n = parseInt(String(info.total).replace(/,/g,''), 10);
+      if(isFinite(n)) return n;
+    }
+  }catch(e){ console.warn('食事代の読み取りに失敗', e); }
+  return null;
+}
+function _yen(n){ return '¥' + Number(n).toLocaleString('ja-JP'); }
+// 保留中レコードの食事代（保存済みならそれを、無ければPDFから読み取って保存）
+async function _pendingMealOf(r){
+  if(r.mealTotal !== undefined) return r.mealTotal;   // null = 読み取り済みだが見つからなかった
+  let v = null;
+  try{
+    if(r.pdfBase64) v = await _readMealTotal(base64ToUint8(r.pdfBase64));
+  }catch(e){}
+  try{ const db = await getFirestore(); await db.collection('vouchers').doc(r.id).update({ mealTotal: v }); }catch(e){}
+  return v;
 }
 
 async function getPendingPdfs(){
@@ -4472,11 +4507,25 @@ async function refreshPendingInSignArea(){
       return;
     }
     area.style.display = 'flex';
-    listEl.innerHTML = records.map(r => {
+    const meals = await Promise.all(records.map(r => _pendingMealOf(r)));
+    const mealSum = meals.reduce((a,v)=> a + (v||0), 0);
+    const mealMissing = meals.filter(v => v == null).length;
+    const summaryHtml = `
+        <div style="background:#fef3c7;border-radius:8px;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <div style="font-size:12px;font-weight:700;color:#92400e;">🍽 保留中すべての食事代 合計${mealMissing?`<div style="font-size:10px;font-weight:600;margin-top:1px;">（読み取れない${mealMissing}件を除く）</div>`:''}</div>
+          <div style="font-size:18px;font-weight:900;color:#1e293b;white-space:nowrap;">${_yen(mealSum)}</div>
+        </div>`;
+    listEl.innerHTML = summaryHtml + records.map((r, idx) => {
+      const meal = meals[idx];
+      const mealRow = `
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid #fde68a;width:100%;">
+            <span style="font-size:12px;color:#92400e;">🍽 食事代 合計</span>
+            ${meal!=null ? `<span style="font-size:17px;font-weight:900;color:#1e293b;">${_yen(meal)}</span>` : `<span style="font-size:11px;color:#94a3b8;">読み取れませんでした</span>`}
+          </div>`;
       const d = new Date(r.savedAt);
       const dateStr = `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
       return `
-        <div style="background:#fffbeb;border:1.5px solid #f59e0b;border-radius:10px;padding:10px 12px;display:flex;align-items:center;gap:8px;" id="pending_item_${r.id}">
+        <div style="background:#fffbeb;border:1.5px solid #f59e0b;border-radius:10px;padding:10px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;" id="pending_item_${r.id}">
           <div style="font-size:18px;">⏳</div>
           <div style="flex:1;min-width:0;">
             <div style="font-size:12px;font-weight:700;color:#1e293b;white-space:normal;word-break:break-all;overflow-wrap:anywhere;line-height:1.35;">${escHtml(r.filename)}</div>
@@ -4484,6 +4533,7 @@ async function refreshPendingInSignArea(){
           </div>
           <button style="padding:7px 12px;border-radius:8px;border:none;background:#2563eb;color:#fff;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;" onclick="loadPendingPdf('${r.id}')">✍️ サイン</button>
           <button style="padding:7px 9px;border-radius:8px;border:1.5px solid #fca5a5;background:#fff;color:#ef4444;font-size:12px;cursor:pointer;" onclick="removePendingItem('${r.id}')">🗑</button>
+          ${mealRow}
         </div>`;
     }).join('');
   }catch(e){ area.style.display='none'; }
