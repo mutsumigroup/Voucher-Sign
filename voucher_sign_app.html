@@ -590,16 +590,36 @@ button,[onclick],label,.mode-btn,.archive-btn,.crew-card,.dlc-btn,.upload-box,.r
       <div class="version-header" onclick="toggleVersion()">
         <div class="version-header-left">
           <span class="version-title">&#128221; バージョン履歴</span>
-          <span class="version-current">v4.71</span>
+          <span class="version-current">v4.73</span>
         </div>
         <span class="version-arrow" id="versionArrow">&#9660;</span>
       </div>
       <div class="version-body" id="versionBody">
         <div class="version-item">
           <div class="version-item-header">
+            <span class="ver-num">v4.73</span>
+            <span class="ver-date">2026/12/24</span>
+            <span class="ver-tag new">New</span>
+          </div>
+          <ul class="ver-changes">
+            <li>Voucherの日付が空欄・違うとき、1人目のサイン時に「日付を今日にしますか？」と確認（はい／いいえ）。「はい」でPDFの右上「Date:」をサインした日に自動で書き換え。「いいえ」ならそのまま（赤い注意表示は残る）</li>
+          </ul>
+        </div>
+        <div class="version-item">
+          <div class="version-item-header">
+            <span class="ver-num">v4.72</span>
+            <span class="ver-date">2026/12/22</span>
+            <span class="ver-tag">更新</span>
+          </div>
+          <ul class="ver-changes">
+            <li>保留中の食事代：食事代の記載がないPDFには「食事代の準備は不要です」と表示</li>
+          </ul>
+        </div>
+        <div class="version-item">
+          <div class="version-item-header">
             <span class="ver-num">v4.71</span>
             <span class="ver-date">2026/12/22</span>
-            <span class="ver-tag new">New</span>
+            <span class="ver-tag">更新</span>
           </div>
           <ul class="ver-changes">
             <li>保留中のサイン：PDFを事前登録すると、Voucherの食事代（Meal allowance の Total JPY）を自動で読み取り、PDFごとに表示。リストの一番上に、保留中すべての合計も表示</li>
@@ -2255,7 +2275,7 @@ async function loadPDF(file){
       (mealTotal ? ` &nbsp;|&nbsp; <strong>合計:</strong> ${escHtml(mealTotal)}` : '');
     // Voucher右上の日付を読み取っておく（サインをもらった時に今日の日付と照らし合わせる）
     try{ _voucherDate = _readVoucherDate(items); }catch(e){ _voucherDate = null; }
-    _voucherDateWarned = false;
+    _voucherDateWarned = false; _dateFix = null; _dateDecisionPromise = null;
     document.getElementById('headerSub').textContent=shipName || baseName;
     // ファイル名入力欄にセット
     document.getElementById('filenameInput').value = defaultFilename;
@@ -3059,34 +3079,51 @@ function _readVoucherDate(items){
   return { found:true, text:txt, iso };
 }
 function _todayISO(){ const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
-// サインをもらった時に呼ぶ。日付が合っていなければ赤い通知を出す（このVoucherでは最初の1回だけ）
+let _dateFix = null;              // 「はい」を選んだ時：{iso:'YYYY-MM-DD'}（PDFの日付をこの日に書き換える）
+let _dateDecisionPromise = null;  // はい／いいえの返事待ち
+// サインをもらった時に呼ぶ。日付が合っていなければ「今日の日付にしますか？」と聞く（このVoucherでは最初の1回だけ）
 function _checkVoucherDateOnSign(){
   const vd = _voucherDate; if(!vd || !vd.found) return;
   const today = _todayISO();
   if(vd.iso === today) return;
-  const todayDisp = today.replace(/-/g,'/');
-  const msg = vd.iso
-    ? `Voucherの日付（${escHtml(vd.text)}）が、サインをもらった日（${todayDisp}）と一致していません。`
-    : (vd.text ? `Voucherの日付（${escHtml(vd.text)}）を読み取れませんでした。サインをもらった日（${todayDisp}）と合っているか確認してください。` : `Voucherの日付が空欄です。サインをもらった日（${todayDisp}）を入れる必要がないか確認してください。`);
-  // 画面上部の情報欄に、赤い行を残す
-  const strip = document.getElementById('infoStrip');
-  if(strip && !strip.querySelector('.date-warn')){
-    const d = document.createElement('div'); d.className = 'date-warn';
-    d.style.cssText = 'margin-top:6px;padding:6px 10px;border-radius:8px;background:#fee2e2;border:1.5px solid #dc2626;color:#b91c1c;font-weight:800;font-size:13px;line-height:1.5;';
-    d.innerHTML = '⚠ ' + msg; strip.appendChild(d);
-  }
   if(_voucherDateWarned) return;
   _voucherDateWarned = true;
-  const ov = document.createElement('div');
-  ov.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(127,29,29,.55);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
-  ov.innerHTML = `<div style="background:#fff;border:3px solid #dc2626;border-radius:16px;padding:22px 20px;width:100%;max-width:340px;box-shadow:0 8px 32px rgba(0,0,0,.35);box-sizing:border-box;text-align:center;">
-    <div style="font-size:34px;line-height:1;margin-bottom:6px;">⚠️</div>
-    <div style="font-size:16px;font-weight:900;color:#dc2626;margin-bottom:8px;">日付が違います</div>
-    <div style="font-size:14px;font-weight:700;color:#b91c1c;line-height:1.6;margin-bottom:16px;">${msg}</div>
-    <button style="width:100%;padding:13px;border-radius:10px;border:none;background:#dc2626;color:#fff;font-size:15px;font-weight:800;">確認しました</button>
-  </div>`;
-  ov.querySelector('button').onclick = () => ov.remove();
-  document.body.appendChild(ov);
+  _dateDecisionPromise = _askDateFix(vd, today).then(yes => {
+    _dateFix = yes ? { iso: today } : null;
+    _setDateStrip(vd, today, yes);
+  });
+}
+function _dispDate(iso){ const [y,m,d] = iso.split('-'); return `${y}/${_MON3[+m-1]}/${d}`; }
+function _setDateStrip(vd, today, fixed){
+  const strip = document.getElementById('infoStrip'); if(!strip) return;
+  strip.querySelectorAll('.date-warn').forEach(e => e.remove());
+  const d = document.createElement('div'); d.className = 'date-warn';
+  if(fixed){
+    d.style.cssText = 'margin-top:6px;padding:6px 10px;border-radius:8px;background:#dcfce7;border:1.5px solid #16a34a;color:#15803d;font-weight:800;font-size:13px;line-height:1.5;';
+    d.textContent = `✓ Voucherの日付は ${_dispDate(today)} に書き換えます`;
+  } else {
+    d.style.cssText = 'margin-top:6px;padding:6px 10px;border-radius:8px;background:#fee2e2;border:1.5px solid #dc2626;color:#b91c1c;font-weight:800;font-size:13px;line-height:1.5;';
+    d.textContent = vd.text ? `⚠ Voucherの日付（${vd.text}）は、サインをもらった日（${today.replace(/-/g,'/')}）と違うままです` : `⚠ Voucherの日付は空欄のままです`;
+  }
+  strip.appendChild(d);
+}
+function _askDateFix(vd, today){
+  return new Promise(resolve => {
+    const msg = vd.text ? `Voucherの日付は <b>${escHtml(vd.text)}</b> です。` : `Voucherの日付が空欄です。`;
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
+    ov.innerHTML = `<div style="background:#fff;border:2px solid #f59e0b;border-radius:16px;padding:22px 20px;width:100%;max-width:340px;box-shadow:0 8px 32px rgba(0,0,0,.35);box-sizing:border-box;text-align:center;">
+      <div style="font-size:30px;line-height:1;margin-bottom:6px;">📅</div>
+      <div style="font-size:16px;font-weight:900;color:#92400e;margin-bottom:8px;">日付を確認してください</div>
+      <div style="font-size:14px;font-weight:700;color:#1e293b;line-height:1.6;margin-bottom:6px;">${msg}</div>
+      <div style="font-size:14px;font-weight:700;color:#1e293b;line-height:1.6;margin-bottom:16px;">日付を今日（<b>${_dispDate(today)}</b>）にしますか？</div>
+      <div style="display:flex;gap:8px;">
+        <button data-a="yes" style="flex:1;padding:13px;border-radius:10px;border:none;background:#2563eb;color:#fff;font-size:15px;font-weight:800;">はい</button>
+        <button data-a="no" style="flex:1;padding:13px;border-radius:10px;border:1.5px solid #d1d5db;background:#f9fafb;color:#374151;font-size:15px;font-weight:700;">いいえ</button>
+      </div></div>`;
+    ov.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if(!b) return; ov.remove(); resolve(b.dataset.a === 'yes'); });
+    document.body.appendChild(ov);
+  });
 }
 
 function saveSig(){
@@ -3224,8 +3261,13 @@ async function _autoSaveToArchive(){
 /* ── DOWNLOAD ── */
 /* ── サイン画像をPDFに描き込む共通処理 ── */
 async function _buildSignedDoc(){
+  if(_dateDecisionPromise){ try{ await _dateDecisionPromise; }catch(e){} }   // 「今日の日付にしますか？」の返事を待つ
   const doc=await PDFLib.PDFDocument.load(pdfBytes);
   const page=doc.getPages()[0];
+  if(_dateFix){
+    try{ const spot = await _findDateSpot(pdfBytes, 0); if(spot) await _drawVoucherDate(doc, page, spot, _dateFix.iso); }
+    catch(e){ console.warn('日付の書き換えに失敗', e); }
+  }
   const {width:W,height:H}=page.getSize();
   for(const crew of crewData){
     if(!sigs[crew.no])continue;
@@ -4512,7 +4554,7 @@ async function refreshPendingInSignArea(){
     const mealMissing = meals.filter(v => v == null).length;
     const summaryHtml = `
         <div style="background:#fef3c7;border-radius:8px;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
-          <div style="font-size:12px;font-weight:700;color:#92400e;">🍽 保留中すべての食事代 合計${mealMissing?`<div style="font-size:10px;font-weight:600;margin-top:1px;">（読み取れない${mealMissing}件を除く）</div>`:''}</div>
+          <div style="font-size:12px;font-weight:700;color:#92400e;">🍽 保留中すべての食事代 合計${mealMissing?`<div style="font-size:10px;font-weight:600;margin-top:1px;">（準備不要${mealMissing}件を除く）</div>`:''}</div>
           <div style="font-size:18px;font-weight:900;color:#1e293b;white-space:nowrap;">${_yen(mealSum)}</div>
         </div>`;
     listEl.innerHTML = summaryHtml + records.map((r, idx) => {
@@ -4520,7 +4562,7 @@ async function refreshPendingInSignArea(){
       const mealRow = `
           <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid #fde68a;width:100%;">
             <span style="font-size:12px;color:#92400e;">🍽 食事代 合計</span>
-            ${meal!=null ? `<span style="font-size:17px;font-weight:900;color:#1e293b;">${_yen(meal)}</span>` : `<span style="font-size:11px;color:#94a3b8;">読み取れませんでした</span>`}
+            ${meal!=null ? `<span style="font-size:17px;font-weight:900;color:#1e293b;">${_yen(meal)}</span>` : `<span style="font-size:11px;color:#94a3b8;">食事代の準備は不要です</span>`}
           </div>`;
       const d = new Date(r.savedAt);
       const dateStr = `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
@@ -4697,9 +4739,27 @@ function extractCategory(filename){
 // PDF内の文字を「見た目の読み順」（上→下、左→右）に並べ替えてテキスト化する
 // ※ PDFの内部順は見た目と違うことが多く（例：「Name of Vessel:」の値が文章の最後に出る）、
 //    そのまま結合すると船名・区分・伝票番号を正しく読み取れないため、位置で並べ直す
+// 同じ場所に重ねて書かれた文字は、あとから書かれた方だけを残す
+// （日付を書き換えると、古い日付は白で隠れるだけでPDF内に残るため、読み取りで古い方を拾わないようにする）
+function _dropOverdrawn(list){
+  const n = list.length; if(n < 2 || n > 3000) return list;
+  const dead = new Array(n).fill(false);
+  for(let i=0;i<n;i++){
+    const a = list[i];
+    for(let j=i+1;j<n;j++){
+      const b = list[j];
+      if(Math.abs(a.y - b.y) > 3) continue;
+      const ov = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);       // 横に重なっている長さ
+      const mw = Math.min(a.w, b.w);
+      if(ov > 0.5 && mw > 0 && ov >= mw * 0.4){ dead[i] = true; break; }  // 小さい方の4割以上が重なっていれば「上書き」とみなす
+    }
+  }
+  return list.filter((_,i)=>!dead[i]);
+}
 function _readingOrderText(items){
-  const its = (items||[]).filter(i => i && i.str && i.str.trim() && i.transform)
-    .map(i => ({s:i.str, x:i.transform[4], y:i.transform[5]}));
+  let its = (items||[]).filter(i => i && i.str && i.str.trim() && i.transform)
+    .map(i => ({s:i.str, x:i.transform[4], y:i.transform[5], w:Math.abs(i.width)||0}));
+  its = _dropOverdrawn(its);
   its.sort((a,b)=> b.y - a.y);
   const lines = [];
   for(const it of its){
@@ -6120,7 +6180,7 @@ async function _findDateSpot(pdfBytes, pageIdx){
   const pj = await pdfjsLib.getDocument({data: pdfBytes.slice(), stopAtErrors:false}).promise;
   const pg = await pj.getPage(pageIdx + 1);
   const content = await pg.getTextContent();
-  const items = content.items.filter(it => it.str && it.str.trim()).map(it => ({ str: it.str, x: it.transform[4], y: it.transform[5], w: Math.abs(it.width), h: Math.abs(it.height) || 9 }));
+  const items = _dropOverdrawn(content.items.filter(it => it.str && it.str.trim()).map(it => ({ str: it.str, x: it.transform[4], y: it.transform[5], w: Math.abs(it.width), h: Math.abs(it.height) || 9 })));
   // いちばん上にある「Date」を探す
   const labels = items.filter(it => /^\s*Date\s*:?/i.test(it.str)).sort((a,b) => b.y - a.y);
   if(!labels.length) return null;
@@ -6172,6 +6232,31 @@ function _dateEditDialog(spot, pageNo){
   });
 }
 
+// Voucherの「Date:」を書き換える共通処理。dateISO が null なら日付を消すだけ
+async function _drawVoucherDate(doc, page, spot, dateISO){
+  const res = { date: dateISO };
+  // 今ある日付を白で塗りつぶす
+  for(const e of spot.existing){
+    page.drawRectangle({ x: e.x - 2, y: e.y - 1.5, width: e.w + 4, height: (e.h || 9) + 2.5, color: PDFLib.rgb(1,1,1), borderWidth: 0 });
+  }
+  if(res.date){
+    const [yy, mm, dd] = res.date.split('-');
+    const text = `${yy}/${_MON[+mm - 1]}/${dd}`;
+    const font = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
+    const size = Math.min(12, Math.max(8, (spot.existing[0] && spot.existing[0].h) || spot.label.h || 9));
+    const ex = spot.existing;
+    const endX = ex.length ? Math.max(...ex.map(e => e.x + e.w)) : spot.label.x + spot.label.w * 5.15;
+    const y = ex.length ? ex[0].y : spot.label.y;
+    const tw = font.widthOfTextAtSize(text, size);
+    const pw = page.getWidth();
+    let sx = endX - tw;
+    const minX = (spot.labelEnd || (spot.label.x + spot.label.w)) + 4;
+    if(sx < minX) sx = minX;
+    if(sx + tw > pw - 8) sx = Math.max(minX, pw - 8 - tw);
+    page.drawText(text, { x: sx, y, size, font, color: PDFLib.rgb(0,0,0) });
+  }
+}
+
 async function editVoucherDate(id){
   id = id || _previewArchiveId; if(!id) return;
   try{
@@ -6187,28 +6272,7 @@ async function editVoucherDate(id){
     const res = await _dateEditDialog(spot, target + 1);
     if(!res) return;
 
-    const page = doc.getPages()[target];
-    // 今ある日付を白で塗りつぶす
-    for(const e of spot.existing){
-      page.drawRectangle({ x: e.x - 2, y: e.y - 1.5, width: e.w + 4, height: (e.h || 9) + 2.5, color: PDFLib.rgb(1,1,1), borderWidth: 0 });
-    }
-    if(res.date){
-      const [yy, mm, dd] = res.date.split('-');
-      const text = `${yy}/${_MON[+mm - 1]}/${dd}`;
-      const font = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
-      const size = Math.min(12, Math.max(8, (spot.existing[0] && spot.existing[0].h) || spot.label.h || 9));
-      // 既存の日付があればその右端、なければ「Date:」の線の右端にそろえる
-      const ex = spot.existing;
-      const endX = ex.length ? Math.max(...ex.map(e => e.x + e.w)) : spot.label.x + spot.label.w * 5.15;   // 様式の大きさ（A4・大判）に合わせて、線の右端の位置を換算
-      const y = ex.length ? ex[0].y : spot.label.y;
-      const tw = font.widthOfTextAtSize(text, size);
-      const pw = page.getWidth();
-      let sx = endX - tw;
-      const minX = (spot.labelEnd || (spot.label.x + spot.label.w)) + 4;   // 「Date:」の文字に重ならないようにする
-      if(sx < minX) sx = minX;
-      if(sx + tw > pw - 8) sx = Math.max(minX, pw - 8 - tw);              // ページの右端からはみ出さないようにする
-      page.drawText(text, { x: sx, y, size, font, color: PDFLib.rgb(0,0,0) });
-    }
+    await _drawVoucherDate(doc, doc.getPages()[target], spot, res.date || null);
     const outBytes = new Uint8Array(await doc.save());
     await _saveBytesInPlace(id, outBytes, n, null);
     await _refreshKeepState(id);
